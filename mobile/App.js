@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AppState, BackHandler, Platform, Pressable, SafeAreaView, ScrollView,
+  AppState, BackHandler, Modal, Platform, Pressable, SafeAreaView, ScrollView,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -377,8 +377,6 @@ function ModalProtection(props) {
     </Modal>
   );
 }
-
-const Modal = require('react-native').Modal;
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: YELLOW_SOFT },
