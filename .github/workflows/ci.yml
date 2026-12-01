@@ -26,12 +26,12 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           # Expo export validates the JSX entry point in the Android job.
-          find . -type f -name '*.js' -not -path './node_modules/*' -not -path './mobile/node_modules/*' -not -path './mobile/App.js' -print0 | xargs -0 -n1 node --check
+          find . \( -path './node_modules' -o -path './mobile/node_modules' -o -path './mobile/dist' \) -prune -o -type f \( -name '*.js' -o -name '*.mjs' \) -not -path './mobile/App.js' -print0 | xargs -0 -n1 node --check
       - name: Run test suite
         run: npm test
 
   android-bundle:
-    name: Android web bundle
+    name: Mobile checks and Android export
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,9 +45,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - name: Install mobile dependencies (align Expo SDK native modules and lockfile)
-        run: npm install
+      - name: Install mobile dependencies
+        run: npm ci
       - name: Build bundled web app
+        run: npm run bundle:web
+      - name: Lint and typecheck the native app
         run: |
-          npm run bundle:web
-          npx expo export --platform android
+          npm run lint
+          npm run typecheck
+      - name: Run app lock tests
+        run: npm test
+      - name: Export Android app bundle
+        run: npx expo export --platform android

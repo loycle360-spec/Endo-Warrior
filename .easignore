@@ -1,0 +1,24 @@
+# Keep exclusions in sync with the root and mobile .gitignore files.
+node_modules/
+.DS_Store
+*.log
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+/mobile/.expo/
+/mobile/dist/
+*.apk
+*.aab
+credentials/
+credentials.json
+*.jks
+*.keystore
+/.git/
+/.idea/
+
+# Generated on the runner with the configured URL and required by Metro.
+!/mobile/src/webapp.generated.js
