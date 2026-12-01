@@ -3,3 +3,7 @@ node_modules/
 dist/
 *.apk
 *.aab
+.env
+!.env.example
+credentials/
+credentials.json
