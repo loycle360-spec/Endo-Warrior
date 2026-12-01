@@ -1,9 +1,10 @@
 # Endo-Warrior
 
+Tracking and Support App for Endo-Warriors
+
 A private, consent-first companion for people living with endometriosis, adenomyosis, fibroids and
 overlapping pelvic-pain conditions. It tracks pain and flares, medications and repeat prescriptions,
 appointments, and lets you share only what you choose with a supporter.
-
 > Not medical advice. Not a diagnosis. Contact your clinician or emergency services when in doubt.
 
 ## Run it
