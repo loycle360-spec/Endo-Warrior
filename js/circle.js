@@ -126,7 +126,31 @@ function inviteRow(i) {
     return `<div class="row"><span>${esc(i.supporter)} accepted. Turn on access when you are ready.</span>
       <button class="btn btn-primary" data-action="activate" data-id="${i.id}">Turn on access</button></div>`;
   }
-  if (i.status === 'expired') return `<p class="small muted">A code for a ${esc(i.relationship)} expired without being used.</p>`;
+  if (i.status === 'expired') {
+    return `
+    <div class="stack">
+      <p class="small muted">A code for a ${esc(i.relationship)} expired without being used.</p>
+      <details><summary>Send a new code</summary>
+        <form data-form="resend" data-id="${i.id}" class="stack">
+          <fieldset><legend>How should we send it?</legend>
+            <div class="chips">
+              <label class="chip"><input type="radio" name="channel" value="email" checked><span>Email it</span></label>
+              <label class="chip"><input type="radio" name="channel" value="sms"><span>Text it</span></label>
+              <label class="chip"><input type="radio" name="channel" value="none"><span>Show me the code</span></label>
+            </div>
+          </fieldset>
+          <label>Their email or mobile number
+            <input name="contact" autocomplete="off" inputmode="email" placeholder="name@example.com or 082 123 4567">
+          </label>
+          <p class="small muted">We do not keep the full address, so please enter it again. The old code stops working as soon as a new one is created.</p>
+          <label>Access lasts
+            <select name="days">${EXPIRY_DAYS.map((d) => `<option value="${d}" ${d === 30 ? 'selected' : ''}>${d} days</option>`).join('')}</select>
+          </label>
+          <button class="btn" type="submit">Send new code</button>
+        </form>
+      </details>
+    </div>`;
+  }
   const how = i.delivery
     ? `Sent by ${i.delivery.channel === 'email' ? 'email' : 'text'} to ${esc(i.contact)}${i.delivery.status === 'failed' ? ' (sending failed)' : ''}.`
     : 'Shared by hand.';
@@ -378,6 +402,22 @@ export const circleActions = {
   },
 };
 
+// After a code is created or resent: a sent code is reported, a code the owner must share is shown once.
+function showIssued(data) {
+  if (!data) return;
+  if (data.delivery === 'sent') {
+    toast(data.message);
+    rerender();
+    return;
+  }
+  freshCode = {
+    token: data.token,
+    acceptBy: data.acceptBy,
+    note: data.delivery === 'failed' ? data.message : null,
+  };
+  rerender();
+}
+
 export const circleForms = {
   async auth(form) {
     const fd = new FormData(form);
@@ -403,18 +443,18 @@ export const circleForms = {
       categories: fd.getAll('category').map(String),
       expiresAt: new Date(Date.now() + days * 864e5).toISOString(),
     }));
-    if (!data) return;
-    if (data.delivery === 'sent') {
-      toast(data.message);
-      rerender();
-      return;
-    }
-    freshCode = {
-      token: data.token,
-      acceptBy: data.acceptBy,
-      note: data.delivery === 'failed' ? data.message : null,
-    };
-    rerender();
+    showIssued(data);
+  },
+  async resend(form) {
+    const fd = new FormData(form);
+    const channel = String(fd.get('channel') || 'email');
+    const days = Number(fd.get('days')) || 30;
+    const data = await ask(api.resend(form.dataset.id, {
+      channel,
+      contact: channel === 'none' ? '' : String(fd.get('contact') || '').trim(),
+      expiresAt: new Date(Date.now() + days * 864e5).toISOString(),
+    }));
+    showIssued(data);
   },
   async accept(form) {
     const token = String(new FormData(form).get('token') || '').trim();

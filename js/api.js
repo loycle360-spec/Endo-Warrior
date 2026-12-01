@@ -53,6 +53,7 @@ export const api = {
   invitations: () => call('GET', '/api/invitations'),
   invite: (body) => call('POST', '/api/invitations', body),
   accept: (token) => call('POST', '/api/invitations/accept', { token }),
+  resend: (id, body) => call('POST', `/api/invitations/${id}/resend`, body),
   activate: (id) => call('POST', `/api/invitations/${id}/activate`),
   patchGrants: (supporterId, enabled) => call('PATCH', `/api/supporters/${supporterId}/grants`, { enabled }),
   pauseSupporter: (supporterId, on) => call('POST', `/api/supporters/${supporterId}/${on ? 'pause' : 'resume'}`),

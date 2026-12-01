@@ -107,6 +107,7 @@ Rules that apply to every send:
 - The full email address or phone number is never stored. Only a masked version (for example `+27 ** *** 4567`) is kept.
 - A failed send shows the owner the code to pass on by hand.
 - Each owner can send at most 10 codes a day.
+- A code can be sent again only after it has expired unused. Sending a new one cancels the old one at once.
 - Provider error details are not logged, because they can contain the recipient.
 
 Before sending texts to people in South Africa, check that your SMS sender is registered and that you have a lawful basis to contact the recipient. The owner initiates the invitation, but POPIA still applies to the number you hold.
@@ -115,6 +116,7 @@ Before sending texts to people in South Africa, check that your SMS sender is re
 
 - Encrypted local store with a PIN or biometric lock.
 - Encryption of the on-device data with a PIN lock.
+- A reminder to the owner when a code is about to expire unused.
 - Voice-to-text for notes (Web Speech API where supported).
 - Treatment-response rating (0–5) per intervention.
 - Printable PDF export of the visit summary with a clinician-facing layout.
@@ -128,6 +130,7 @@ Node 22+ (uses the built-in `node:sqlite`). Start with `npm run api` (port 4000,
 | POST | `/api/auth/register`, `/login`, `/logout` | anyone | Accounts (scrypt-hashed passwords, 7-day bearer sessions stored hashed) |
 | POST | `/api/invitations` | owner | Creates a one-time code (15-minute accept window). Locked categories are refused |
 | POST | `/api/invitations/accept` | supporter | Redeems the code. Grants stay `awaiting_activation` |
+| POST | `/api/invitations/:id/resend` | owner | Sends a new code for an expired, unused invitation. The old code is cancelled |
 | POST | `/api/invitations/:id/activate` | owner | Turns the accepted grants on |
 | GET | `/api/supporters` | owner | Each supporter and their grant states |
 | PATCH | `/api/supporters/:id/grants` | owner | Toggles categories. Locked categories are refused |
@@ -151,4 +154,4 @@ Node 22+ (uses the built-in `node:sqlite`). Start with `npm run api` (port 4000,
 
 **Not yet included:** encryption of stored data at rest (contact details are now masked, not encrypted).
 
-Run the tests with `npm test`. There are 55 in total: 6 for the permission rules, 3 for the sync whitelist, 22 for the API, 7 for the web client's API wiring, 1 end-to-end test, 9 for delivery providers, and 7 for invitation delivery.
+Run the tests with `npm test`. There are 62 in total: 6 for the permission rules, 3 for the sync whitelist, 22 for the API, 7 for the web client's API wiring, 1 end-to-end test, 9 for delivery providers, 7 for invitation delivery, and 7 for resending.

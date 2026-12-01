@@ -144,9 +144,8 @@ export function createApp(db, options = {}) {
   });
 
   // ---------- invitations (owner side) ----------
-  app.post('/api/invitations', auth, inviteLimit, async (req, res) => {
-    const { relationship, expiresAt, categories } = req.body ?? {};
-    const channel = req.body?.channel ?? 'none';
+  // Shared by "invite" and "resend". Validates, stores a new one-time code, and sends it or returns it.
+  async function issueInvitation(req, res, { relationship, categories, expiresAt, channel = 'none', contact, replaces = null }) {
     if (!RELATIONSHIPS.includes(relationship)) return bad(res, 'invalid_relationship');
     if (!['email', 'sms', 'none'].includes(channel)) return bad(res, 'invalid_channel');
     if (!Array.isArray(categories) || categories.length === 0) return bad(res, 'invalid_request', 'Choose at least one category.');
@@ -154,15 +153,14 @@ export function createApp(db, options = {}) {
     if (locked.length) return bad(res, 'locked_category', `These are always private: ${locked.join(', ')}.`);
     const unknown = categories.filter((c) => !UNLOCKED.includes(c));
     if (unknown.length) return bad(res, 'unknown_category', unknown.join(', '));
-    const grantEnd = new Date(expiresAt);
-    if (!isIso(expiresAt) || grantEnd <= new Date()) return bad(res, 'invalid_expiry', 'Access end date must be in the future.');
+    if (!isIso(expiresAt) || new Date(expiresAt) <= new Date()) return bad(res, 'invalid_expiry', 'Choose a future access end date.');
 
     let to = null;
     if (channel === 'email') {
-      to = text(req.body?.contact, 254);
+      to = text(contact, 254);
       if (!EMAIL_RE.test(to)) return bad(res, 'invalid_contact', 'Enter a valid email address.');
     } else if (channel === 'sms') {
-      to = normalizePhone(req.body?.contact);
+      to = normalizePhone(contact);
       if (!to) return bad(res, 'invalid_contact', 'Enter a mobile number, for example 082 123 4567 or +27 82 123 4567.');
     }
     const sender = channel === 'none' ? null : delivery[channel];
@@ -176,15 +174,18 @@ export function createApp(db, options = {}) {
     const token = newToken();
     const id = randomUUID();
     const acceptBy = plusMinutes(INVITE_MINUTES);
-    const storedContact = to ? maskContact(channel, to) : text(req.body?.contact, 200);
-    run(
-      `INSERT INTO invitations (id, owner_id, token_hash, relationship, contact, categories,
-         grant_expires_at, accept_by, status, created_at)
-       VALUES (?,?,?,?,?,?,?,?, 'pending', ?)`,
-      id, req.user.id, sha256(token), relationship, storedContact,
-      JSON.stringify([...new Set(categories)]), grantEnd.toISOString(), acceptBy, now(),
-    );
-    audit(req.user.id, null, req.user.id, 'invitation_created', relationship);
+    const storedContact = to ? maskContact(channel, to) : text(contact, 200);
+    tx(() => {
+      if (replaces) run("UPDATE invitations SET status = 'cancelled' WHERE id = ? AND owner_id = ? AND status = 'pending'", replaces, req.user.id);
+      run(
+        `INSERT INTO invitations (id, owner_id, token_hash, relationship, contact, categories,
+           grant_expires_at, accept_by, status, created_at)
+         VALUES (?,?,?,?,?,?,?,?, 'pending', ?)`,
+        id, req.user.id, sha256(token), relationship, storedContact,
+        JSON.stringify([...new Set(categories)]), new Date(expiresAt).toISOString(), acceptBy, now(),
+      );
+    });
+    audit(req.user.id, null, req.user.id, replaces ? 'invitation_resent' : 'invitation_created', relationship);
 
     if (channel === 'none') {
       return res.status(201).json({
@@ -230,6 +231,36 @@ export function createApp(db, options = {}) {
       acceptBy,
       delivery: 'failed',
       message: 'We could not send the code. Share this one yourself. It works once.',
+    });
+  }
+
+  app.post('/api/invitations', auth, inviteLimit, (req, res) =>
+    issueInvitation(req, res, {
+      relationship: req.body?.relationship,
+      categories: req.body?.categories,
+      expiresAt: req.body?.expiresAt,
+      channel: req.body?.channel ?? 'none',
+      contact: req.body?.contact,
+    }),
+  );
+
+  // Only a code nobody used, and past its window, can be sent again. The old code is cancelled.
+  app.post('/api/invitations/:invitationId/resend', auth, inviteLimit, (req, res) => {
+    const old = one('SELECT * FROM invitations WHERE id = ? AND owner_id = ?', req.params.invitationId, req.user.id);
+    if (!old) return res.status(404).json({ error: 'not_found' });
+    if (old.status !== 'pending') {
+      return res.status(409).json({ error: 'not_resendable', message: 'Only a code nobody used can be sent again.' });
+    }
+    if (old.accept_by > now()) {
+      return res.status(409).json({ error: 'still_valid', message: 'This code has not expired yet. Wait for it to expire before sending a new one.' });
+    }
+    return issueInvitation(req, res, {
+      relationship: old.relationship,
+      categories: JSON.parse(old.categories),
+      expiresAt: req.body?.expiresAt ?? old.grant_expires_at,
+      channel: req.body?.channel ?? 'none',
+      contact: req.body?.contact,
+      replaces: old.id,
     });
   });
 
@@ -502,6 +533,7 @@ export function createApp(db, options = {}) {
         grantExpiresAt: r.grant_expires_at,
         supporter: r.supporter ?? null,
         contact: r.contact || null,
+        canResend: r.status === 'pending' && r.accept_by <= now(),
         delivery: r.channel ? { channel: r.channel, status: r.delivery_status } : null,
       })),
     });

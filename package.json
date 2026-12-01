@@ -9,7 +9,7 @@
     "web": "python3 -m http.server 8080",
     "api": "node server/index.js",
     "web:serve": "python3 -m http.server 8080",
-    "test": "node --test js/permissions.test.js js/sync.test.js js/integration.test.js server/app.test.js server/delivery.test.js server/invite-delivery.test.js"
+    "test": "node --test js/permissions.test.js js/sync.test.js js/integration.test.js server/app.test.js server/delivery.test.js server/invite-delivery.test.js server/resend.test.js"
   },
   "dependencies": {
     "express": "^5.3.0",
