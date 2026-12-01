@@ -11,7 +11,7 @@ appointments, and lets you share only what you choose with a supporter.
 
 ```bash
 npm start            # serves on http://localhost:8080
-npm test             # permission-rule tests (Node 18+)
+npm test             # full web/API test suite (Node.js 22+; uses node:sqlite)
 ```
 
 Open `http://localhost:8080` in a browser. Install it to your home screen from the browser menu.
