@@ -80,6 +80,7 @@ function freshCodeCard() {
   return `
   <section class="card warn" role="status">
     <h3>Share this code now</h3>
+    ${freshCode.note ? `<p>${esc(freshCode.note)}</p>` : ''}
     <p>It works once and expires ${fmtDateTime(freshCode.acceptBy)}. You will not see it again.</p>
     <pre class="plainpre"><code>${esc(freshCode.token)}</code></pre>
     <div class="row">
@@ -95,7 +96,17 @@ function inviteForm() {
     <label>Who is it?
       <select name="relationship">${RELATIONSHIPS.map((r) => `<option value="${r}">${r}</option>`).join('')}</select>
     </label>
-    <label>Their name (optional)<input name="contact" autocomplete="off"></label>
+    <fieldset><legend>How should we send the code?</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="channel" value="email" checked><span>Email it</span></label>
+        <label class="chip"><input type="radio" name="channel" value="sms"><span>Text it</span></label>
+        <label class="chip"><input type="radio" name="channel" value="none"><span>Show me the code</span></label>
+      </div>
+    </fieldset>
+    <label>Their email or mobile number
+      <input name="contact" autocomplete="off" inputmode="email" placeholder="name@example.com or 082 123 4567">
+    </label>
+    <p class="small muted">The message contains only your name, the app's name, and the one-time code. Nothing about your health is included.</p>
     <fieldset><legend>What can they see to start?</legend>
       ${UNLOCKED.map((c) => `
         <label class="check"><input type="checkbox" name="category" value="${c}" ${CATEGORIES[c].defaultOn ? 'checked' : ''}>
@@ -106,7 +117,7 @@ function inviteForm() {
     <label>Access lasts
       <select name="days">${EXPIRY_DAYS.map((d) => `<option value="${d}" ${d === 30 ? 'selected' : ''}>${d} days</option>`).join('')}</select>
     </label>
-    <button class="btn btn-primary" type="submit">Create invitation code</button>
+    <button class="btn btn-primary" type="submit">Create invitation</button>
   </form>`;
 }
 
@@ -116,7 +127,10 @@ function inviteRow(i) {
       <button class="btn btn-primary" data-action="activate" data-id="${i.id}">Turn on access</button></div>`;
   }
   if (i.status === 'expired') return `<p class="small muted">A code for a ${esc(i.relationship)} expired without being used.</p>`;
-  return `<p class="small">Waiting for a ${esc(i.relationship)} to use the code (until ${fmtDateTime(i.acceptBy)}).</p>`;
+  const how = i.delivery
+    ? `Sent by ${i.delivery.channel === 'email' ? 'email' : 'text'} to ${esc(i.contact)}${i.delivery.status === 'failed' ? ' (sending failed)' : ''}.`
+    : 'Shared by hand.';
+  return `<p class="small">${how} Waiting for them to use it until ${fmtDateTime(i.acceptBy)}.</p>`;
 }
 
 function supporterCard(s) {
@@ -380,15 +394,26 @@ export const circleForms = {
   },
   async invite(form) {
     const fd = new FormData(form);
+    const channel = String(fd.get('channel') || 'email');
     const days = Number(fd.get('days')) || 30;
     const data = await ask(api.invite({
       relationship: String(fd.get('relationship')),
-      contact: String(fd.get('contact') || '').trim(),
+      channel,
+      contact: channel === 'none' ? '' : String(fd.get('contact') || '').trim(),
       categories: fd.getAll('category').map(String),
       expiresAt: new Date(Date.now() + days * 864e5).toISOString(),
     }));
     if (!data) return;
-    freshCode = { token: data.token, acceptBy: data.acceptBy };
+    if (data.delivery === 'sent') {
+      toast(data.message);
+      rerender();
+      return;
+    }
+    freshCode = {
+      token: data.token,
+      acceptBy: data.acceptBy,
+      note: data.delivery === 'failed' ? data.message : null,
+    };
     rerender();
   },
   async accept(form) {

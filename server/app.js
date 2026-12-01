@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword, newToken, sha256, rateLimit } from './auth.js';
 import { UNLOCKED, LOCKED } from '../js/permissions.js';
+import { createDelivery, normalizePhone, maskContact, inviteEmail, inviteSms, EMAIL_RE } from './delivery.js';
 
 const INVITE_MINUTES = 15;       // how long a supporter has to accept an invitation
 const SESSION_DAYS = 7;
@@ -10,6 +11,7 @@ const EMERGENCY_MAX_MINUTES = 120;
 const RELATIONSHIPS = ['partner', 'family', 'friend', 'carer', 'other'];
 const CHECK_INS = ['okay', 'hard_day', 'flare', 'need_company'];
 const CARD_FIELDS = ['name', 'allergies', 'medications', 'clinician', 'hospital', 'contacts', 'redFlags'];
+const DEFAULT_DAILY_DELIVERY_CAP = 10;
 const DUMMY_HASH = hashPassword(randomUUID()); // used to equalise login timing for unknown emails
 
 const now = () => new Date().toISOString();
@@ -22,6 +24,16 @@ const isIso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
 export function createApp(db, options = {}) {
   const limits = { authMax: 20, inviteMax: 20, ...options };
+  const delivery = options.delivery ?? createDelivery({});
+  const appName = options.appName ?? 'Endo-Warrior';
+  const appUrl = options.appUrl ?? process.env.APP_URL ?? 'http://localhost:8080';
+  const dailyCap = options.dailyDeliveryCap ?? DEFAULT_DAILY_DELIVERY_CAP;
+  const countDeliveriesToday = (ownerId) =>
+    one(
+      `SELECT COUNT(*) AS n FROM invitation_deliveries d JOIN invitations i ON i.id = d.invitation_id
+        WHERE i.owner_id = ? AND d.at > ?`,
+      ownerId, new Date(Date.now() - 864e5).toISOString(),
+    ).n;
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
@@ -132,9 +144,11 @@ export function createApp(db, options = {}) {
   });
 
   // ---------- invitations (owner side) ----------
-  app.post('/api/invitations', auth, inviteLimit, (req, res) => {
-    const { relationship, contact, categories, expiresAt } = req.body ?? {};
+  app.post('/api/invitations', auth, inviteLimit, async (req, res) => {
+    const { relationship, expiresAt, categories } = req.body ?? {};
+    const channel = req.body?.channel ?? 'none';
     if (!RELATIONSHIPS.includes(relationship)) return bad(res, 'invalid_relationship');
+    if (!['email', 'sms', 'none'].includes(channel)) return bad(res, 'invalid_channel');
     if (!Array.isArray(categories) || categories.length === 0) return bad(res, 'invalid_request', 'Choose at least one category.');
     const locked = categories.filter((c) => LOCKED.includes(c));
     if (locked.length) return bad(res, 'locked_category', `These are always private: ${locked.join(', ')}.`);
@@ -143,22 +157,79 @@ export function createApp(db, options = {}) {
     const grantEnd = new Date(expiresAt);
     if (!isIso(expiresAt) || grantEnd <= new Date()) return bad(res, 'invalid_expiry', 'Access end date must be in the future.');
 
+    let to = null;
+    if (channel === 'email') {
+      to = text(req.body?.contact, 254);
+      if (!EMAIL_RE.test(to)) return bad(res, 'invalid_contact', 'Enter a valid email address.');
+    } else if (channel === 'sms') {
+      to = normalizePhone(req.body?.contact);
+      if (!to) return bad(res, 'invalid_contact', 'Enter a mobile number, for example 082 123 4567 or +27 82 123 4567.');
+    }
+    const sender = channel === 'none' ? null : delivery[channel];
+    if (channel !== 'none' && !sender) {
+      return res.status(503).json({ error: 'delivery_unavailable', message: 'Sending codes is not set up on this server. Choose "Show me the code" instead.' });
+    }
+    if (channel !== 'none' && countDeliveriesToday(req.user.id) >= dailyCap) {
+      return res.status(429).json({ error: 'delivery_limit', message: "You have reached today's limit for sending codes. Show the code yourself instead." });
+    }
+
     const token = newToken();
     const id = randomUUID();
+    const acceptBy = plusMinutes(INVITE_MINUTES);
+    const storedContact = to ? maskContact(channel, to) : text(req.body?.contact, 200);
     run(
       `INSERT INTO invitations (id, owner_id, token_hash, relationship, contact, categories,
          grant_expires_at, accept_by, status, created_at)
        VALUES (?,?,?,?,?,?,?,?, 'pending', ?)`,
-      id, req.user.id, sha256(token), relationship, text(contact, 200),
-      JSON.stringify([...new Set(categories)]), grantEnd.toISOString(), plusMinutes(INVITE_MINUTES), now(),
+      id, req.user.id, sha256(token), relationship, storedContact,
+      JSON.stringify([...new Set(categories)]), grantEnd.toISOString(), acceptBy, now(),
     );
     audit(req.user.id, null, req.user.id, 'invitation_created', relationship);
-    res.status(201).json({
+
+    if (channel === 'none') {
+      return res.status(201).json({
+        invitationId: id,
+        token, // shown once; the owner passes it on
+        acceptBy,
+        delivery: 'not_sent',
+        message: 'Share this code with your supporter. It works once and expires in 15 minutes.',
+      });
+    }
+
+    const ownerName = req.user.display_name;
+    const message = channel === 'email'
+      ? inviteEmail({ ownerName, code: token, acceptBy, appName, appUrl })
+      : { text: inviteSms({ ownerName, code: token, acceptBy, appName }) };
+    let status = 'sent';
+    let providerId = null;
+    try {
+      providerId = (await sender(to, message))?.id ?? null;
+    } catch (err) {
+      status = 'failed';
+      // Provider details can contain the recipient, so only the category is logged.
+      console.error(`invitation ${id}: ${channel} delivery failed (${err.code ?? 'error'})`);
+    }
+    run(
+      'INSERT INTO invitation_deliveries (invitation_id, channel, status, provider_id, at) VALUES (?,?,?,?,?)',
+      id, channel, status, providerId, now(),
+    );
+    audit(req.user.id, null, req.user.id, status === 'sent' ? 'invitation_sent' : 'invitation_send_failed', channel);
+
+    if (status === 'sent') {
+      return res.status(201).json({
+        invitationId: id,
+        acceptBy,
+        delivery: 'sent',
+        contact: storedContact,
+        message: `Code sent by ${channel === 'email' ? 'email' : 'text message'} to ${storedContact}.`,
+      });
+    }
+    return res.status(201).json({
       invitationId: id,
-      token, // shown once; the owner passes it to the supporter
-      acceptBy: plusMinutes(INVITE_MINUTES),
-      delivery: 'not_sent',
-      message: 'Share this code with your supporter. It works once and expires in 15 minutes.',
+      token,
+      acceptBy,
+      delivery: 'failed',
+      message: 'We could not send the code. Share this one yourself. It works once.',
     });
   });
 
@@ -413,7 +484,10 @@ export function createApp(db, options = {}) {
   // ---------- lists for the web app ----------
   app.get('/api/invitations', auth, (req, res) => {
     const rows = many(
-      `SELECT i.id, i.relationship, i.status, i.accept_by, i.grant_expires_at, u.display_name AS supporter
+      `SELECT i.id, i.relationship, i.status, i.accept_by, i.grant_expires_at, i.contact,
+              u.display_name AS supporter,
+              (SELECT channel FROM invitation_deliveries d WHERE d.invitation_id = i.id ORDER BY d.id DESC LIMIT 1) AS channel,
+              (SELECT status FROM invitation_deliveries d WHERE d.invitation_id = i.id ORDER BY d.id DESC LIMIT 1) AS delivery_status
          FROM invitations i LEFT JOIN users u ON u.id = i.supporter_id
         WHERE i.owner_id = ? AND i.status IN ('pending','accepted')
         ORDER BY i.created_at DESC`,
@@ -427,6 +501,8 @@ export function createApp(db, options = {}) {
         acceptBy: r.accept_by,
         grantExpiresAt: r.grant_expires_at,
         supporter: r.supporter ?? null,
+        contact: r.contact || null,
+        delivery: r.channel ? { channel: r.channel, status: r.delivery_status } : null,
       })),
     });
   });

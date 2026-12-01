@@ -88,10 +88,33 @@ What syncs when you are signed in:
 
 When signed out, or offline, everything keeps working on the device. Sharing simply waits.
 
+## Sending invitation codes
+
+Codes can be emailed, texted, or shown to the owner, who passes them on. The owner never sees a code that was sent.
+
+Providers are off by default. Turn them on with environment variables:
+
+| Variable | Values | Purpose |
+|---|---|---|
+| `EMAIL_PROVIDER` | `smtp`, `console`, `none` | `smtp` uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` |
+| `SMS_PROVIDER` | `twilio`, `console`, `none` | `twilio` uses `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and either `TWILIO_FROM` or `TWILIO_MESSAGING_SERVICE_SID` |
+| `APP_URL` | URL | Shown in the email so the supporter knows where to go |
+
+`console` prints the message, code included, to the server log. Use it for development only.
+
+Rules that apply to every send:
+- The message contains only the owner's name, the app name, the code, and the expiry time. It contains no health information.
+- The full email address or phone number is never stored. Only a masked version (for example `+27 ** *** 4567`) is kept.
+- A failed send shows the owner the code to pass on by hand.
+- Each owner can send at most 10 codes a day.
+- Provider error details are not logged, because they can contain the recipient.
+
+Before sending texts to people in South Africa, check that your SMS sender is registered and that you have a lawful basis to contact the recipient. The owner initiates the invitation, but POPIA still applies to the number you hold.
+
 ## Suggested next steps
 
 - Encrypted local store with a PIN or biometric lock.
-- Encrypted contact details and invitation delivery by email or SMS.
+- Encryption of the on-device data with a PIN lock.
 - Voice-to-text for notes (Web Speech API where supported).
 - Treatment-response rating (0–5) per intervention.
 - Printable PDF export of the visit summary with a clinician-facing layout.
@@ -126,6 +149,6 @@ Node 22+ (uses the built-in `node:sqlite`). Start with `npm run api` (port 4000,
 - Invitation codes are stored only as SHA-256 hashes and can be used once.
 - Emergency sharing is independent of "pause all", but revocation ends it. This is a deliberate choice: an emergency should not depend on a pause switch. Change it in `server/app.js` if you disagree.
 
-**Not yet included:** SMS or email delivery of invitations (the code is returned to the owner, who passes it on), and encryption of contact details at rest.
+**Not yet included:** encryption of stored data at rest (contact details are now masked, not encrypted).
 
-Run the tests with `npm test`. There are 39 in total: 6 for the permission rules, 3 for the sync whitelist, 22 for the API, 7 for the web client's API wiring, and 1 end-to-end test that runs the real client against the live server.
+Run the tests with `npm test`. There are 55 in total: 6 for the permission rules, 3 for the sync whitelist, 22 for the API, 7 for the web client's API wiring, 1 end-to-end test, 9 for delivery providers, and 7 for invitation delivery.

@@ -80,6 +80,14 @@ CREATE TABLE IF NOT EXISTS access_events (
   detail TEXT NOT NULL DEFAULT '',
   at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS invitation_deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invitation_id TEXT NOT NULL REFERENCES invitations(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL CHECK (channel IN ('email','sms')),
+  status TEXT NOT NULL CHECK (status IN ('sent','failed')),
+  provider_id TEXT,
+  at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_grants_lookup ON grants (supporter_id, owner_id, status);
 CREATE INDEX IF NOT EXISTS idx_events_owner ON access_events (owner_id, id);
 `;
