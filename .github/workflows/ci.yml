@@ -23,6 +23,9 @@ jobs:
           cache: npm
       - name: Install root dependencies
         run: npm ci
+      - name: Check JavaScript syntax
+        run: |
+          find . -type f -name '*.js' -not -path './node_modules/*' -not -path './mobile/node_modules/*' -print0 | xargs -0 -n1 node --check
       - name: Run test suite
         run: npm test
 
