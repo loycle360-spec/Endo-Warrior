@@ -44,11 +44,6 @@
           "configureAndroidBackup": true
         }
       ]
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "d685e307-d26c-42d1-8dc8-ce761ab36a3b"
-      }
-    }
+    ]
   }
 }

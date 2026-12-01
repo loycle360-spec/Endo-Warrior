@@ -129,7 +129,7 @@ The `mobile/` folder is an Expo app. It shows the same web app inside a native W
 
 Steps, once:
 
-1. **Expo Go testing:** Install the Expo Go version compatible with SDK 58. In `mobile/`, run `npm install`, `npm run bundle:web`, then `npx expo start --tunnel`. Scan the QR code in Expo Go. Expo Go is the development preview; it is not where you install the standalone APK.
+1. **Expo Go testing:** Install the Expo Go version compatible with SDK 54. In `mobile/`, run `npm install`, `npm run bundle:web`, then `npx expo start --tunnel`. Scan the QR code in Expo Go. Expo Go is the development preview; it is not where you install the standalone APK.
 2. **EAS APK build:** Before dispatching the workflow, set up Android signing for the same EAS project:
    - In `mobile/`, run `npx --yes eas-cli@latest login` and `npx --yes eas-cli@latest init`. Create or link `endo-warrior` under the Expo account that will own the CI build.
    - Run `npx --yes eas-cli@latest credentials:configure-build --platform android --profile preview`. Follow the prompts to use the existing Android keystore or generate one if this is a new app. Confirm EAS stores the keystore for the linked project before running the workflow; the non-interactive build cannot provision it.
