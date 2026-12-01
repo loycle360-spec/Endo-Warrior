@@ -112,6 +112,36 @@ Rules that apply to every send:
 
 Before sending texts to people in South Africa, check that your SMS sender is registered and that you have a lawful basis to contact the recipient. The owner initiates the invitation, but POPIA still applies to the number you hold.
 
+## Android app (Expo)
+
+The `mobile/` folder is an Expo app. It shows the same web app inside a native WebView. The web app is bundled into the app, so it opens offline. Changes to the web app reach installed phones through EAS Update.
+
+| Output | Command | Use |
+|---|---|---|
+| APK | `npm run build:apk` (in `mobile/`) | Install directly on Android devices, or share a download link |
+| AAB | `npm run build:aab` | Upload to Google Play Console |
+| Update | `npm run update` | Push web-app changes to installed phones without a new build |
+
+Steps, once:
+
+1. Deploy the API over HTTPS (for example Render, Fly.io, or Railway). Installed apps refuse plain HTTP.
+2. Set `ALLOWED_ORIGINS=https://app.endo-warrior.test` on the API, so the app's origin is allowed.
+3. In `mobile/`, log in to Expo with `npx eas-cli@latest login` (or set `EXPO_TOKEN` in your shell), then run `npx eas-cli@latest init` to create the Expo project. Commit the project ID it writes to `app.json`.
+4. Bundle the web app against your API, then build:
+
+```bash
+cd mobile
+EW_API_URL=https://your-api.example.com EW_APP_ORIGIN=https://app.endo-warrior.test npm run bundle:web
+npm run build:apk
+```
+
+Run `bundle:web` again whenever the web app changes, before `eas update` or a new build.
+
+Known limits of the WebView build:
+- **Export (JSON and CSV) and print** use browser downloads and the print dialog, which the WebView does not provide. Use the browser version for exports until they are bridged to the native share sheet.
+- **Clipboard copy** of an invitation code depends on the WebView. If copying fails, the code can be selected and copied by hand.
+- **Screenshots are not blocked.** Backups are off (`allowBackup: false`).
+
 ## Suggested next steps
 
 - Encrypted local store with a PIN or biometric lock.

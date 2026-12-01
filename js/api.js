@@ -1,7 +1,7 @@
 // Thin client for the Endo-Warrior API. Stores only the server address and session token on this device.
 const SESSION_KEY = 'endo-warrior:session';
 const SERVER_KEY = 'endo-warrior:server';
-const DEFAULT_SERVER = 'http://localhost:4000';
+const DEFAULT_SERVER = (typeof window !== 'undefined' && window.EW_DEFAULT_API) || 'http://localhost:4000';
 
 export const apiBase = () => localStorage.getItem(SERVER_KEY) || DEFAULT_SERVER;
 export const setApiBase = (url) => localStorage.setItem(SERVER_KEY, url.trim().replace(/\/$/, ''));

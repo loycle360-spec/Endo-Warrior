@@ -1,0 +1,27 @@
+{
+  "name": "endo-warrior-mobile",
+  "version": "0.2.0",
+  "main": "index.js",
+  "dependencies": {
+    "expo": "~58.1.0",
+    "expo-status-bar": "~58.0.5",
+    "expo-updates": "~58.0.23",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-webview": "14.0.1"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "bundle:web": "node scripts/build-web.mjs",
+    "lint": "expo lint",
+    "doctor": "expo-doctor",
+    "build:apk": "eas build --platform android --profile preview",
+    "build:aab": "eas build --platform android --profile production",
+    "update": "eas update --branch production --message \"Web app update\""
+  },
+  "private": true,
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

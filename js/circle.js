@@ -1,6 +1,6 @@
 import { api, session, saveSession, clearSession, apiBase, setApiBase } from './api.js';
 import { UNLOCKED, LOCKED, CATEGORIES } from './permissions.js';
-import { esc, fmtDate, fmtDateTime } from './util.js';
+import { esc, fmtDate, fmtDateTime, confirmDialog } from './util.js';
 
 const CHECKIN = { okay: 'Doing okay', hard_day: 'Having a hard day', flare: 'In flare', need_company: 'Needs company' };
 const RELATIONSHIPS = ['partner', 'family', 'friend', 'carer', 'other'];
@@ -379,7 +379,8 @@ export const circleActions = {
     }
   },
   'revoke-supporter': async (el) => {
-    if (!confirm("Remove this person's access? They will no longer see anything shared.")) return;
+    const ok = await confirmDialog("Remove this person's access? They will no longer see anything shared.", { okLabel: 'Remove access', danger: true });
+    if (!ok) return;
     if (await ask(api.revoke(el.dataset.id))) {
       toast('Access removed.');
       rerender();

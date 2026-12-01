@@ -103,3 +103,6 @@ legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
   .card { border: 1px solid #bbb; box-shadow: none; break-inside: avoid; }
   details[open] > *:not(summary) { display: block; }
 }
+
+dialog.confirm { border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); max-width: 90vw; padding: 20px; }
+dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.35); }

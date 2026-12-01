@@ -1,5 +1,5 @@
 import { load, save, uid, emptyState } from './store.js';
-import { esc, fmtDate, fmtDateTime } from './util.js';
+import { esc, fmtDate, fmtDateTime, confirmDialog } from './util.js';
 import { viewCircle, viewEmergency, circleActions, circleForms, circleChange } from './circle.js';
 import { syncAll } from './sync.js';
 import {
@@ -456,15 +456,15 @@ const actions = {
     route();
     toast('Refill marked as requested. Remember to call or visit the pharmacy.');
   },
-  'archive-med'(el) {
+  async 'archive-med'(el) {
     const m = S.meds.find((x) => x.id === el.dataset.id);
-    if (!m || !confirm(`Stop tracking ${m.name}? Past entries are kept.`)) return;
+    if (!m || !(await confirmDialog(`Stop tracking ${m.name}? Past entries are kept.`))) return;
     m.archived = true;
     commit();
     route();
   },
-  'remove-appt'(el) {
-    if (!confirm('Remove this appointment?')) return;
+  async 'remove-appt'(el) {
+    if (!(await confirmDialog('Remove this appointment?', { okLabel: 'Remove', danger: true }))) return;
     S.appointments = S.appointments.filter((a) => a.id !== el.dataset.id);
     commit();
     route();

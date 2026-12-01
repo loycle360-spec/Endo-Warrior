@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Endo-Warrior",
+    "slug": "endo-warrior",
+    "version": "0.2.0",
+    "scheme": "endowarrior",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FDF3C7",
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "android": {
+      "package": "com.origentek.endowarrior",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#F5C518",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "allowBackup": false,
+      "permissions": ["INTERNET"]
+    }
+  }
+}
