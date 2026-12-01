@@ -33,7 +33,7 @@ let html = readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 
 const replaceOnce = (from, to) => {
   if (!html.includes(from)) throw new Error(`index.html no longer contains: ${from}`);
-  html = html.replace(from, () => to);
+  html = html.replace(from, () => (typeof to === 'function' ? to() : to));
 };
 replaceOnce('<link rel="manifest" href="manifest.webmanifest">', '');
 replaceOnce('<link rel="stylesheet" href="css/styles.css">', () => `<style>${css}</style>`);
