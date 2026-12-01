@@ -43,7 +43,7 @@ ES modules and service workers need `http://localhost` or HTTPS, so opening the 
 
 This is a functional prototype with an optional Express API, not a production-ready health-data service.
 
-1. **Local data is not encrypted.** Journal entries, symptoms, medication details, appointments and the emergency card are stored in browser `localStorage`. Anyone with access to an unlocked device/browser profile may be able to read them. The app does not yet provide a PIN or biometric lock.
+1. **Local health data is not encrypted.** Journal entries, symptoms, medication details, appointments and the emergency card are stored in browser `localStorage`. Anyone with access to an unlocked device/browser profile may be able to read them. The native Android app now offers an optional app-access lock: no lock, six-digit PIN, biometrics, or biometrics with PIN fallback. The PIN is stored using Android Keystore / iOS Keychain via Expo SecureStore. This gate does not encrypt the WebView's localStorage health records.
 2. **Server data is not encrypted at rest by this application.** When signed in, selected status summaries and the emergency card are sent to the API. The API stores them in SQLite; configure encrypted disk/database storage and protected backups at the hosting layer before handling real health information.
 3. **Authentication and sharing controls exist, but need independent security review.** Passwords are scrypt-hashed, session and invitation tokens are stored as hashes, and supporter reads are checked against server-side grants. This does not replace penetration testing, secure deployment, key/secret management, monitoring or a privacy impact assessment.
 4. **Account/data lifecycle is incomplete.** There is no self-service account deletion or complete server-side personal-data export yet. Deleting local app data does not delete information already sent to the server.
@@ -53,7 +53,7 @@ Do not use this prototype as the sole repository for medical records or as an em
 
 ## Stabilisation and pre-release checklist
 
-- Encrypt local health data and add a device lock (PIN/biometrics).
+- Encrypt local health data at rest in the WebView store; the native PIN/biometric gate is an additional access control, not a replacement for encryption.
 - Protect server database files, backups and transport; deploy the API only over HTTPS.
 - Implement account deletion, server-side data export, retention limits and documented breach response.
 - Complete independent API/security testing, including authorisation, invitation lifecycle and emergency-sharing edge cases.
@@ -118,7 +118,7 @@ Before sending texts to people in South Africa, check that your SMS sender is re
 
 ## Android app (Expo)
 
-The `mobile/` folder is an Expo app. It shows the same web app inside a native WebView. The web app is bundled into the app, so it opens offline. Changes to the web app reach installed phones through EAS Update.
+The `mobile/` folder is an Expo app. It shows the same web app inside a native WebView. The web app is bundled into the app, so it opens offline. The native shell offers user-selectable no-lock, PIN, biometric, or biometric + PIN protection. PINs are stored in the platform secure store, not in the web app. Changes to the web app reach installed phones through EAS Update.
 
 | Output | Command | Use |
 |---|---|---|
@@ -128,10 +128,10 @@ The `mobile/` folder is an Expo app. It shows the same web app inside a native W
 
 Steps, once:
 
-1. Deploy the API over HTTPS (for example Render, Fly.io, or Railway). Installed apps refuse plain HTTP.
-2. Set `ALLOWED_ORIGINS=https://app.endo-warrior.test` on the API, so the app's origin is allowed.
-3. In `mobile/`, log in to Expo with `npx eas-cli@latest login` (or set `EXPO_TOKEN` in your shell), then run `npx eas-cli@latest init` to create the Expo project. Commit the project ID it writes to `app.json`.
-4. Bundle the web app against your API, then build:
+1. Install the SDK 58-compatible Expo Go app for QR-based testing, then run `npm install`, `npm run bundle:web`, and `npx expo start --tunnel` from `mobile/`. Scan the QR code with Expo Go. Expo Go and EAS preview APK are separate test routes; the APK is installed directly on Android and is not opened inside Expo Go.\n2. Add the GitHub Actions repository secret `EXPO_TOKEN` from your Expo account, then run **Actions → Android EAS preview APK → Run workflow** to initialise/link the EAS project and build an installable APK. The APK download appears under the EAS build details.\n3. Deploy the API over HTTPS (for example Render, Fly.io, or Railway). Installed apps refuse plain HTTP.
+4. Set `ALLOWED_ORIGINS=https://app.endo-warrior.test` on the API, so the app's origin is allowed.
+5. In `mobile/`, log in to Expo with `npx eas-cli@latest login` (or set `EXPO_TOKEN` in your shell), then run `npx eas-cli@latest init` to create/link the Expo project. Commit the project ID it writes to `app.json`.
+6. Bundle the web app against your API, then build:
 
 ```bash
 cd mobile
@@ -148,7 +148,7 @@ Known limits of the WebView build:
 
 ## Suggested next steps
 
-- Encrypted local store with a PIN or biometric lock.
+- Encrypted local health-data store with a separate key lifecycle.
 - Encryption of the on-device data with a PIN lock.
 - A reminder to the owner when a code is about to expire unused.
 - Voice-to-text for notes (Web Speech API where supported).
