@@ -2,7 +2,7 @@
   "expo": {
     "name": "Endo-Warrior",
     "slug": "endo-warrior",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "scheme": "endowarrior",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "com.origentek.endowarrior",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#F5C518",
         "foregroundImage": "./assets/android-icon-foreground.png",

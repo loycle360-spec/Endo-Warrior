@@ -10,20 +10,23 @@ jobs:
   eas-preview-apk:
     name: Build Android preview APK with EAS
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - name: Install mobile dependencies and refresh lockfile
-        working-directory: mobile
-        run: npm install
+      - name: Install mobile dependencies
+        run: npm ci
       - name: Generate offline WebView bundle
-        working-directory: mobile
         env:
           EW_API_URL: ${{ vars.EW_API_URL }}
         run: |
@@ -32,19 +35,12 @@ jobs:
             exit 1
           fi
           npm run bundle:web
-      - name: Initialise EAS project if needed
-        working-directory: mobile
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EAS_PROJECT_OWNER: ${{ vars.EAS_PROJECT_OWNER }}
-        run: |
-          args=(--force --non-interactive)
-          if [[ -n "$EAS_PROJECT_OWNER" ]]; then
-            args+=(--account "$EAS_PROJECT_OWNER")
-          fi
-          npx eas-cli@latest init "${args[@]}"
       - name: Build preview APK
-        working-directory: mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx eas-cli@latest build --platform android --profile preview --non-interactive --wait
+        run: |
+          if [[ -z "$EXPO_TOKEN" ]]; then
+            echo "::error::Set the EXPO_TOKEN repository secret for the linked Expo project."
+            exit 1
+          fi
+          npx --yes eas-cli@27.11.0 build --platform android --profile preview --non-interactive --wait

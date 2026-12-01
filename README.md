@@ -127,25 +127,32 @@ The `mobile/` folder is an Expo app. It shows the same web app inside a native W
 | AAB | `npm run build:aab` | Upload to Google Play Console |
 | Update | `npm run update` | Push web-app changes to installed phones without a new build |
 
-Steps, once:
+<!-- coderabbit-ai-generated:v1 -->
 
-1. **Expo Go testing:** Install the Expo Go version compatible with SDK 58. In `mobile/`, run `npm install`, `npm run bundle:web`, then `npx expo start --tunnel`. Scan the QR code in Expo Go. Expo Go is the development preview; it is not where you install the standalone APK.
-2. **EAS APK build:** Before dispatching the workflow, set up Android signing for the same EAS project:
-   - In `mobile/`, run `npx --yes eas-cli@latest login` and `npx --yes eas-cli@latest init`. Create or link `endo-warrior` under the Expo account that will own the CI build.
-   - Run `npx --yes eas-cli@latest credentials:configure-build --platform android --profile preview`. Follow the prompts to use the existing Android keystore or generate one if this is a new app. Confirm EAS stores the keystore for the linked project before running the workflow; the non-interactive build cannot provision it.
-   - Add the `EXPO_TOKEN` repository secret. The workflow uses the token’s default Expo account; set the optional Actions variable `EAS_PROJECT_OWNER` if the project is under another account or organization. Set the `EW_API_URL` repository Actions variable to your deployed HTTPS API URL (see the next step).
-   - Open **Actions → Android EAS preview APK → Run workflow**. Download the APK from the resulting EAS build page.
-3. **API configuration:** Deploy the API over HTTPS (for example Render, Fly.io, or Railway). Installed apps refuse plain HTTP. Set `ALLOWED_ORIGINS=https://app.endo-warrior.test` on the API, so the app's origin is allowed.
-4. **Local build alternative:** Install dependencies with `npm install` in `mobile/`. Log in with `npx --yes eas-cli@latest login` (or set `EXPO_TOKEN` in your shell) and use `npx --yes eas-cli@latest init` to link the project if needed. The build and update scripts fetch EAS CLI through `npx`. Set your API configuration before building:
+<!-- coderabbit-ai-generated-section:v1:8a6330b8fcd878a250e520b17dc476b0fd3f156040adac37b5edfe3c783e6ac7 -->
+
+### Test and build Android
+
+Run Expo and EAS commands from `mobile/`. The checked-in `mobile/app.json` identifies the linked Expo project and Android package.
+
+1. **Expo Go:** Use Expo Go compatible with SDK 55. In `mobile/`, run `npm ci`, `npm run bundle:web`, and `npx expo start --tunnel`. Use this for development preview. Test the actual PIN and biometric prompts, including cancel and relock, on a device with the standalone APK.
+2. **Signing:** Sign in to an Expo account with access to the linked project. In `mobile/`, run `npx --yes eas-cli@latest credentials:configure-build --platform android --profile preview`. Use the existing keystore for an already distributed app. The non-interactive build needs signing credentials configured in advance.
+3. **GitHub Actions:** Add the `EXPO_TOKEN` repository secret with access to the linked project, and set the `EW_API_URL` repository variable to your deployed HTTPS API URL. On the API, set `ALLOWED_ORIGINS=https://app.endo-warrior.test`. Choose **Actions → Android EAS preview APK → Run workflow** and download the APK from the EAS build page linked in the step output.
+
+To start an EAS APK build from your machine:
 
 ```bash
 cd mobile
+npm ci
 export EW_API_URL=https://your-api.example.com
 export EW_APP_ORIGIN=https://app.endo-warrior.test
 npm run build:apk
 ```
 
-Run `bundle:web` again whenever the web app changes, before running `npm run update`. The APK and AAB scripts bundle the web app automatically.
+The APK and AAB scripts generate the offline HTML before upload. Run `npm run bundle:web` again before publishing web changes with `npm run update`. Version 0.3.1 adds a native dependency; install a new APK to test it.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Known limits of the WebView build:
 - **Export (JSON and CSV) and print** use browser downloads and the print dialog, which the WebView does not provide. Use the browser version for exports until they are bridged to the native share sheet.
