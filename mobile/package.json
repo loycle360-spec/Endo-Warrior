@@ -1,6 +1,6 @@
 {
   "name": "endo-warrior-mobile",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "main": "index.js",
   "dependencies": {
     "expo": "~55.0.0",
@@ -11,21 +11,28 @@
     "expo-updates": "~55.0.33",
     "react": "19.2.0",
     "react-native": "0.83.10",
+    "react-native-safe-area-context": "~5.6.2",
     "react-native-webview": "13.16.0"
   },
   "scripts": {
     "start": "npm run bundle:web && expo start",
     "android": "npm run bundle:web && expo start --android",
     "bundle:web": "node scripts/build-web.mjs",
-    "lint": "expo lint",
+    "lint": "expo lint .",
     "doctor": "expo-doctor",
     "build:apk": "npm run bundle:web && npx --yes eas-cli@latest build --platform android --profile preview",
     "build:aab": "npm run bundle:web && npx --yes eas-cli@latest build --platform android --profile production",
-    "update": "npx --yes eas-cli@latest update --branch production --message \"Web app update\""
+    "update": "npx --yes eas-cli@latest update --branch production --message \"Web app update\"",
+    "test": "node --test app-lock.test.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "private": true,
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "@types/react": "~19.2.10",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~55.0.1",
+    "typescript": "~5.9.2"
   },
   "overrides": {
     "minimatch": "^11.0.8",
