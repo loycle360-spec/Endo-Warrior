@@ -340,7 +340,7 @@ function viewSettings() {
       .map(([k, l]) => `<label class="check"><input type="checkbox" data-setting="${k}" ${st[k] ? 'checked' : ''}> ${l}</label>`).join('')}
   </section>
   <section class="card"><h3>Your data</h3>
-    <p class="small muted">Stored only on this device in this version. Nothing is sent to a server.</p>
+    <p class="small muted">Your journal, symptoms, triggers and notes stay on this device. If you sign in, check-in status, medication counts, your next appointment and your emergency card are sent to your chosen server for Support Circle features. Local data is not encrypted in this prototype.</p>
     <div class="row">
       <button class="btn" data-action="export-json">Export everything (JSON)</button>
       <button class="btn" data-action="export-csv">Export entries (CSV)</button>
@@ -360,9 +360,10 @@ const VIEWS = {
 
 async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0] || 'home';
-  const key = VIEWS[name] ? name : 'home';
+  const key = Object.prototype.hasOwnProperty.call(VIEWS, name) ? name : 'home';
   document.body.dataset.view = key;
-  $('#main').innerHTML = await VIEWS[key]();
+  const viewFn = VIEWS[key];
+  $('#main').innerHTML = await (typeof viewFn === 'function' ? viewFn() : VIEWS.home());
   document.querySelectorAll('[data-nav]').forEach((a) => {
     a.setAttribute('aria-current', a.dataset.nav === key ? 'page' : 'false');
   });

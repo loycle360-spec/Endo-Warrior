@@ -2,7 +2,7 @@
   "expo": {
     "name": "Endo-Warrior",
     "slug": "endo-warrior",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "scheme": "endowarrior",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "com.origentek.endowarrior",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#F5C518",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -31,6 +31,20 @@
         "INTERNET"
       ]
     },
+    "plugins": [
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Endo-Warrior to use Face ID to unlock your private health companion."
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "d685e307-d26c-42d1-8dc8-ce761ab36a3b"

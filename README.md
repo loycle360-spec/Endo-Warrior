@@ -11,7 +11,7 @@ appointments, and lets you share only what you choose with a supporter.
 
 ```bash
 npm start            # serves on http://localhost:8080
-npm test             # permission-rule tests (Node 18+)
+npm test             # full web/API test suite (Node.js 22.13.0+; uses node:sqlite)
 ```
 
 Open `http://localhost:8080` in a browser. Install it to your home screen from the browser menu.
@@ -37,24 +37,28 @@ ES modules and service workers need `http://localhost` or HTTPS, so opening the 
 - The supporter preview is built by `supporterSnapshot()`, which returns only the fields the grants allow.
 - Nothing is required. Every question can be skipped, and drafts survive a closed app.
 - No streaks, badges, or guilt messages. Reminders can be paused.
-- No analytics, no third-party scripts, no network calls.
+- No analytics or third-party tracking scripts. The optional first-party API is contacted only when you configure/sign in to Support Circle; the app also registers its service worker.
 
 ## Security model and limits (read before real use)
 
-This version is a **client-only prototype**. Be clear about the gaps:
+This is a functional prototype with an optional Express API, not a production-ready health-data service.
 
-1. **Data is not encrypted.** It sits in `localStorage` on the device. Before storing real health data, encrypt it with a key derived from a passphrase or device-bound key (WebCrypto `AES-GCM`), or move to a native encrypted store.
-2. **Sharing is only simulated locally.** The Circle preview shows what a supporter *would* see. Real sharing between two people needs a backend that enforces the same rules on every request. The earlier design (Express/Prisma API, PostgreSQL grants with row-level security, audit table, emergency-share table) is the intended server side. It is not included in this repository.
-3. **No authentication.** Anyone with the device can open the app. Add a device lock (PIN or biometrics) before launch.
-4. **Clinical content is not reviewed.** Emergency guidance and wording need review by a clinician and a South African privacy/health-data specialist before publication.
+1. **Local health data is not encrypted.** Journal entries, symptoms, medication details, appointments and the emergency card are stored in browser `localStorage`. Anyone with access to an unlocked device/browser profile may be able to read them. The native Android app now offers an optional app-access lock: no lock, six-digit PIN, biometrics, or biometrics with PIN fallback. The PIN is stored using Android Keystore / iOS Keychain via Expo SecureStore. This gate does not encrypt the WebView's localStorage health records.
+2. **Server data is not encrypted at rest by this application.** When signed in, selected status summaries and the emergency card are sent to the API. The API stores them in SQLite; configure encrypted disk/database storage and protected backups at the hosting layer before handling real health information.
+3. **Authentication and sharing controls exist, but need independent security review.** Passwords are scrypt-hashed, session and invitation tokens are stored as hashes, and supporter reads are checked against server-side grants. This does not replace penetration testing, secure deployment, key/secret management, monitoring or a privacy impact assessment.
+4. **Account/data lifecycle is incomplete.** There is no self-service account deletion or complete server-side personal-data export yet. Deleting local app data does not delete information already sent to the server.
+5. **Clinical and legal review is outstanding.** Emergency guidance, South African emergency contact details, consent flows and handling of special personal information require review by qualified clinicians and POPIA/privacy specialists before public release.
 
-## Before launch checklist
+Do not use this prototype as the sole repository for medical records or as an emergency-response service. It is not medical advice or a diagnosis.
 
-- Encrypt local data, add a device lock, and provide a clear export and delete path (done for export and delete; encryption outstanding).
-- Build the server with invitation tokens (hashed, single-use, 15-minute expiry), server-side grant checks, and an append-only audit log.
-- Get a POPIA review: consent records for sharing, cross-border hosting, breach response, and special personal information.
-- Run usability testing with people during flares, using a screen reader and large text.
-- Replace the placeholder contact in the Circle form with a verified invitation flow.
+## Stabilisation and pre-release checklist
+
+- Encrypt local health data at rest in the WebView store; the native PIN/biometric gate is an additional access control, not a replacement for encryption.
+- Protect server database files, backups and transport; deploy the API only over HTTPS.
+- Implement account deletion, server-side data export, retention limits and documented breach response.
+- Complete independent API/security testing, including authorisation, invitation lifecycle and emergency-sharing edge cases.
+- Obtain POPIA and clinical review; test accessibility and usability with people who experience pelvic pain.
+- Test the Android build on physical devices and supported Android versions. A successful web bundle is not a substitute for device testing.
 
 ## Project layout
 
@@ -114,7 +118,7 @@ Before sending texts to people in South Africa, check that your SMS sender is re
 
 ## Android app (Expo)
 
-The `mobile/` folder is an Expo app. It shows the same web app inside a native WebView. The web app is bundled into the app, so it opens offline. Changes to the web app reach installed phones through EAS Update.
+The `mobile/` folder is an Expo app. It shows the same web app inside a native WebView. The web app is bundled into the app, so it opens offline. The native shell offers user-selectable no-lock, PIN, biometric, or biometric + PIN protection. PINs are stored in the platform secure store, not in the web app. Changes to the web app reach installed phones through EAS Update.
 
 | Output | Command | Use |
 |---|---|---|
@@ -124,18 +128,23 @@ The `mobile/` folder is an Expo app. It shows the same web app inside a native W
 
 Steps, once:
 
-1. Deploy the API over HTTPS (for example Render, Fly.io, or Railway). Installed apps refuse plain HTTP.
-2. Set `ALLOWED_ORIGINS=https://app.endo-warrior.test` on the API, so the app's origin is allowed.
-3. In `mobile/`, log in to Expo with `npx eas-cli@latest login` (or set `EXPO_TOKEN` in your shell), then run `npx eas-cli@latest init` to create the Expo project. Commit the project ID it writes to `app.json`.
-4. Bundle the web app against your API, then build:
+1. **Expo Go testing:** Install the Expo Go version compatible with SDK 58. In `mobile/`, run `npm install`, `npm run bundle:web`, then `npx expo start --tunnel`. Scan the QR code in Expo Go. Expo Go is the development preview; it is not where you install the standalone APK.
+2. **EAS APK build:** Before dispatching the workflow, set up Android signing for the same EAS project:
+   - In `mobile/`, run `npx --yes eas-cli@latest login` and `npx --yes eas-cli@latest init`. Create or link `endo-warrior` under the Expo account that will own the CI build.
+   - Run `npx --yes eas-cli@latest credentials:configure-build --platform android --profile preview`. Follow the prompts to use the existing Android keystore or generate one if this is a new app. Confirm EAS stores the keystore for the linked project before running the workflow; the non-interactive build cannot provision it.
+   - Add the `EXPO_TOKEN` repository secret. The workflow uses the token’s default Expo account; set the optional Actions variable `EAS_PROJECT_OWNER` if the project is under another account or organization. Set the `EW_API_URL` repository Actions variable to your deployed HTTPS API URL (see the next step).
+   - Open **Actions → Android EAS preview APK → Run workflow**. Download the APK from the resulting EAS build page.
+3. **API configuration:** Deploy the API over HTTPS (for example Render, Fly.io, or Railway). Installed apps refuse plain HTTP. Set `ALLOWED_ORIGINS=https://app.endo-warrior.test` on the API, so the app's origin is allowed.
+4. **Local build alternative:** Install dependencies with `npm install` in `mobile/`. Log in with `npx --yes eas-cli@latest login` (or set `EXPO_TOKEN` in your shell) and use `npx --yes eas-cli@latest init` to link the project if needed. The build and update scripts fetch EAS CLI through `npx`. Set your API configuration before building:
 
 ```bash
 cd mobile
-EW_API_URL=https://your-api.example.com EW_APP_ORIGIN=https://app.endo-warrior.test npm run bundle:web
+export EW_API_URL=https://your-api.example.com
+export EW_APP_ORIGIN=https://app.endo-warrior.test
 npm run build:apk
 ```
 
-Run `bundle:web` again whenever the web app changes, before `eas update` or a new build.
+Run `bundle:web` again whenever the web app changes, before running `npm run update`. The APK and AAB scripts bundle the web app automatically.
 
 Known limits of the WebView build:
 - **Export (JSON and CSV) and print** use browser downloads and the print dialog, which the WebView does not provide. Use the browser version for exports until they are bridged to the native share sheet.
@@ -144,7 +153,7 @@ Known limits of the WebView build:
 
 ## Suggested next steps
 
-- Encrypted local store with a PIN or biometric lock.
+- Encrypted local health-data store with a separate key lifecycle.
 - Encryption of the on-device data with a PIN lock.
 - A reminder to the owner when a code is about to expire unused.
 - Voice-to-text for notes (Web Speech API where supported).
