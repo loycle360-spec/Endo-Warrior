@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "fix/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  web-and-api-tests:
+    name: Web and API tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install root dependencies
+        run: npm ci
+      - name: Check JavaScript syntax
+        run: |
+          # Expo export validates the JSX entry point in the Android job.
+          find . -type f -name '*.js' -not -path './node_modules/*' -not -path './mobile/node_modules/*' -not -path './mobile/App.js' -print0 | xargs -0 -n1 node --check
+      - name: Run test suite
+        run: npm test
+
+  android-bundle:
+    name: Android web bundle
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install mobile dependencies (align Expo SDK native modules and lockfile)
+        run: npm install
+      - name: Build bundled web app
+        run: |
+          npm run bundle:web
+          npx expo export --platform android
