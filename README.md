@@ -129,9 +129,13 @@ The `mobile/` folder is an Expo app. It shows the same web app inside a native W
 Steps, once:
 
 1. **Expo Go testing:** Install the Expo Go version compatible with SDK 58. In `mobile/`, run `npm install`, `npm run bundle:web`, then `npx expo start --tunnel`. Scan the QR code in Expo Go. Expo Go is the development preview; it is not where you install the standalone APK.
-2. **EAS APK build:** Add a GitHub Actions repository secret named `EXPO_TOKEN` using an access token from the Expo account that should own the project. The workflow uses the token’s default account; set the optional Actions variable `EAS_PROJECT_OWNER` to target a specific Expo organization or account. Set the repository Actions variable `EW_API_URL` to your deployed HTTPS API URL (see the API configuration step). Then open **Actions → Android EAS preview APK → Run workflow**. The workflow initialises/links the EAS project and submits a preview APK build. Download the APK from the resulting EAS build page.
+2. **EAS APK build:** Before dispatching the workflow, set up Android signing for the same EAS project:
+   - In `mobile/`, run `npx --yes eas-cli@latest login` and `npx --yes eas-cli@latest init`. Create or link `endo-warrior` under the Expo account that will own the CI build.
+   - Run `npx --yes eas-cli@latest credentials:configure-build --platform android --profile preview`. Follow the prompts to use the existing Android keystore or generate one if this is a new app. Confirm EAS stores the keystore for the linked project before running the workflow; the non-interactive build cannot provision it.
+   - Add the `EXPO_TOKEN` repository secret. The workflow uses the token’s default Expo account; set the optional Actions variable `EAS_PROJECT_OWNER` if the project is under another account or organization. Set the `EW_API_URL` repository Actions variable to your deployed HTTPS API URL (see the next step).
+   - Open **Actions → Android EAS preview APK → Run workflow**. Download the APK from the resulting EAS build page.
 3. **API configuration:** Deploy the API over HTTPS (for example Render, Fly.io, or Railway). Installed apps refuse plain HTTP. Set `ALLOWED_ORIGINS=https://app.endo-warrior.test` on the API, so the app's origin is allowed.
-4. **Local build alternative:** In `mobile/`, log in to Expo with `npx eas-cli@latest login` (or set `EXPO_TOKEN` in your shell), run `npx eas-cli@latest init` once to create/link the Expo project, then set your API configuration and build. The build command bundles the web app using these settings:
+4. **Local build alternative:** Install dependencies with `npm install` in `mobile/`. Log in with `npx --yes eas-cli@latest login` (or set `EXPO_TOKEN` in your shell) and use `npx --yes eas-cli@latest init` to link the project if needed. The build and update scripts fetch EAS CLI through `npx`. Set your API configuration before building:
 
 ```bash
 cd mobile
@@ -140,7 +144,7 @@ export EW_APP_ORIGIN=https://app.endo-warrior.test
 npm run build:apk
 ```
 
-Run `bundle:web` again whenever the web app changes, before `eas update` or a new build.
+Run `bundle:web` again whenever the web app changes, before running `npm run update`. The APK and AAB scripts bundle the web app automatically.
 
 Known limits of the WebView build:
 - **Export (JSON and CSV) and print** use browser downloads and the print dialog, which the WebView does not provide. Use the browser version for exports until they are bridged to the native share sheet.

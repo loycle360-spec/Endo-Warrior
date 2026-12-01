@@ -18,9 +18,9 @@
     "bundle:web": "node scripts/build-web.mjs",
     "lint": "expo lint",
     "doctor": "expo-doctor",
-    "build:apk": "npm run bundle:web && eas build --platform android --profile preview",
-    "build:aab": "npm run bundle:web && eas build --platform android --profile production",
-    "update": "eas update --branch production --message \"Web app update\""
+    "build:apk": "npm run bundle:web && npx --yes eas-cli@latest build --platform android --profile preview",
+    "build:aab": "npm run bundle:web && npx --yes eas-cli@latest build --platform android --profile production",
+    "update": "npx --yes eas-cli@latest update --branch production --message \"Web app update\""
   },
   "private": true,
   "devDependencies": {
