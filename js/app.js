@@ -360,9 +360,10 @@ const VIEWS = {
 
 async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0] || 'home';
-  const key = VIEWS[name] ? name : 'home';
+  const key = Object.prototype.hasOwnProperty.call(VIEWS, name) ? name : 'home';
   document.body.dataset.view = key;
-  $('#main').innerHTML = await VIEWS[key]();
+  const viewFn = VIEWS[key];
+  $('#main').innerHTML = await (typeof viewFn === 'function' ? viewFn() : VIEWS.home());
   document.querySelectorAll('[data-nav]').forEach((a) => {
     a.setAttribute('aria-current', a.dataset.nav === key ? 'page' : 'false');
   });
