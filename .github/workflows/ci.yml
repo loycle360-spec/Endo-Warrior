@@ -47,4 +47,6 @@ jobs:
       - name: Install mobile dependencies (align Expo SDK native modules and lockfile)
         run: npm install
       - name: Build bundled web app
-        run: npm run bundle:web
+        run: |
+          npm run bundle:web
+          npx expo export --platform android
