@@ -1,0 +1,12 @@
+{
+  "name": "Endo-Warrior",
+  "short_name": "Endo-Warrior",
+  "description": "Private, consent-first companion for endometriosis, adenomyosis and fibroids.",
+  "start_url": "./#/home",
+  "display": "standalone",
+  "background_color": "#FAF7F1",
+  "theme_color": "#F5C518",
+  "icons": [
+    { "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23F5C518'/><text x='50' y='68' font-size='56' text-anchor='middle'>🎗️</text></svg>", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
