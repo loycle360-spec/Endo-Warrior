@@ -24,7 +24,14 @@ jobs:
         run: npm install
       - name: Generate offline WebView bundle
         working-directory: mobile
-        run: npm run bundle:web
+        env:
+          EW_API_URL: ${{ vars.EW_API_URL }}
+        run: |
+          if ! node -e 'const url = new URL(process.env.EW_API_URL); if (url.protocol !== "https:" || url.username || url.password) process.exit(1)' 2>/dev/null; then
+            echo "::error::Set the EW_API_URL repository variable to the deployed HTTPS API URL without credentials."
+            exit 1
+          fi
+          npm run bundle:web
       - name: Initialise EAS project if needed
         working-directory: mobile
         env:

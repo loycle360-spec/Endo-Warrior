@@ -74,7 +74,6 @@ export default function App() {
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const protection = useRef(null);
-  const disableAfterUnlock = useRef(false);
   const backgroundGeneration = useRef(0);
   const operationInProgress = useRef(false);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -185,18 +184,30 @@ export default function App() {
     setSaving(true);
     try {
       const config = { mode: selectedMode, pin: needsPin ? newPin : null };
-      await SecureStore.setItemAsync(PROTECTION_KEY, JSON.stringify(config));
-      const backgrounded = generation !== backgroundGeneration.current;
-      // If protection was disabled while backgrounding, finish this session's
-      // lock with the previous credentials before applying the new preference.
-      if (backgrounded && selectedMode === 'none' &&
-          protection.current && protection.current.mode !== 'none') {
-        disableAfterUnlock.current = true;
+      const previous = protection.current;
+      const disabling = config.mode === 'none' && previous && previous.mode !== 'none';
+      if (disabling) {
+        // The durable record keeps requiring the previous credentials until
+        // disablement can commit in the foreground or after authentication.
+        const pending = { ...previous, pendingDisable: true };
+        await SecureStore.setItemAsync(PROTECTION_KEY, JSON.stringify(pending));
+        protection.current = pending;
+        if (generation === backgroundGeneration.current) {
+          try {
+            commitDisablement();
+          } catch {
+            setLocked(true);
+            setProtectionOpen(false);
+            setError('Could not turn off app protection. Unlock to retry.');
+            return;
+          }
+        }
       } else {
+        await SecureStore.setItemAsync(PROTECTION_KEY, JSON.stringify(config));
         protection.current = config;
         setMode(config.mode);
       }
-      if (!backgrounded) setLocked(false);
+      if (generation === backgroundGeneration.current) setLocked(false);
       else if (selectedMode !== 'none') setLocked(true);
       setSetupRequired(false);
       setProtectionOpen(false);
@@ -214,12 +225,24 @@ export default function App() {
     }
   }
 
+  function commitDisablement() {
+    const config = { mode: 'none', pin: null };
+    // Keep the final write in the same JS turn as the lifecycle check.
+    SecureStore.setItem(PROTECTION_KEY, JSON.stringify(config));
+    protection.current = config;
+    setMode(config.mode);
+  }
+
   function finishUnlock(generation) {
     if (generation !== backgroundGeneration.current) return;
-    if (disableAfterUnlock.current) {
-      disableAfterUnlock.current = false;
-      protection.current = { mode: 'none', pin: null };
-      setMode('none');
+    if (protection.current?.pendingDisable === true) {
+      try {
+        commitDisablement();
+      } catch {
+        setUnlockPin('');
+        setError('Could not turn off app protection. Unlock to retry.');
+        return;
+      }
     }
     setLocked(false);
     setUnlockPin('');
