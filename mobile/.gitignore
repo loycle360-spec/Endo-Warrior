@@ -5,3 +5,5 @@ dist/
 *.aab
 .env
 !.env.example
+credentials/
+credentials.json
