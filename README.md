@@ -37,24 +37,28 @@ ES modules and service workers need `http://localhost` or HTTPS, so opening the 
 - The supporter preview is built by `supporterSnapshot()`, which returns only the fields the grants allow.
 - Nothing is required. Every question can be skipped, and drafts survive a closed app.
 - No streaks, badges, or guilt messages. Reminders can be paused.
-- No analytics, no third-party scripts, no network calls.
+- No analytics or third-party tracking scripts. The optional first-party API is contacted only when you configure/sign in to Support Circle; the app also registers its service worker.
 
 ## Security model and limits (read before real use)
 
-This version is a **client-only prototype**. Be clear about the gaps:
+This is a functional prototype with an optional Express API, not a production-ready health-data service.
 
-1. **Data is not encrypted.** It sits in `localStorage` on the device. Before storing real health data, encrypt it with a key derived from a passphrase or device-bound key (WebCrypto `AES-GCM`), or move to a native encrypted store.
-2. **Sharing is only simulated locally.** The Circle preview shows what a supporter *would* see. Real sharing between two people needs a backend that enforces the same rules on every request. The earlier design (Express/Prisma API, PostgreSQL grants with row-level security, audit table, emergency-share table) is the intended server side. It is not included in this repository.
-3. **No authentication.** Anyone with the device can open the app. Add a device lock (PIN or biometrics) before launch.
-4. **Clinical content is not reviewed.** Emergency guidance and wording need review by a clinician and a South African privacy/health-data specialist before publication.
+1. **Local data is not encrypted.** Journal entries, symptoms, medication details, appointments and the emergency card are stored in browser `localStorage`. Anyone with access to an unlocked device/browser profile may be able to read them. The app does not yet provide a PIN or biometric lock.
+2. **Server data is not encrypted at rest by this application.** When signed in, selected status summaries and the emergency card are sent to the API. The API stores them in SQLite; configure encrypted disk/database storage and protected backups at the hosting layer before handling real health information.
+3. **Authentication and sharing controls exist, but need independent security review.** Passwords are scrypt-hashed, session and invitation tokens are stored as hashes, and supporter reads are checked against server-side grants. This does not replace penetration testing, secure deployment, key/secret management, monitoring or a privacy impact assessment.
+4. **Account/data lifecycle is incomplete.** There is no self-service account deletion or complete server-side personal-data export yet. Deleting local app data does not delete information already sent to the server.
+5. **Clinical and legal review is outstanding.** Emergency guidance, South African emergency contact details, consent flows and handling of special personal information require review by qualified clinicians and POPIA/privacy specialists before public release.
 
-## Before launch checklist
+Do not use this prototype as the sole repository for medical records or as an emergency-response service. It is not medical advice or a diagnosis.
 
-- Encrypt local data, add a device lock, and provide a clear export and delete path (done for export and delete; encryption outstanding).
-- Build the server with invitation tokens (hashed, single-use, 15-minute expiry), server-side grant checks, and an append-only audit log.
-- Get a POPIA review: consent records for sharing, cross-border hosting, breach response, and special personal information.
-- Run usability testing with people during flares, using a screen reader and large text.
-- Replace the placeholder contact in the Circle form with a verified invitation flow.
+## Stabilisation and pre-release checklist
+
+- Encrypt local health data and add a device lock (PIN/biometrics).
+- Protect server database files, backups and transport; deploy the API only over HTTPS.
+- Implement account deletion, server-side data export, retention limits and documented breach response.
+- Complete independent API/security testing, including authorisation, invitation lifecycle and emergency-sharing edge cases.
+- Obtain POPIA and clinical review; test accessibility and usability with people who experience pelvic pain.
+- Test the Android build on physical devices and supported Android versions. A successful web bundle is not a substitute for device testing.
 
 ## Project layout
 
