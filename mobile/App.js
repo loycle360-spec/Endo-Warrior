@@ -17,6 +17,8 @@ const YELLOW = '#F5C518';
 const GREEN = '#16834A';
 const MODE_KEY = 'ew:device-protection:mode:v1';
 const PIN_KEY = 'ew:device-protection:pin:v1';
+const PIN_FAIL_KEY = 'ew:device-protection:failed-attempts:v1';
+const PIN_BLOCK_KEY = 'ew:device-protection:blocked-until:v1';
 const MODES = [
   { id: 'none', title: 'No app lock', detail: 'Open straight into Endo-Warrior.' },
   { id: 'pin', title: 'PIN only', detail: 'Use a private six-digit PIN.' },
@@ -74,8 +76,14 @@ export default function App() {
     let alive = true;
     (async () => {
       try {
-        const storedMode = await SecureStore.getItemAsync(MODE_KEY);
+        const [storedMode, storedFailures, storedBlock] = await Promise.all([
+          SecureStore.getItemAsync(MODE_KEY),
+          SecureStore.getItemAsync(PIN_FAIL_KEY),
+          SecureStore.getItemAsync(PIN_BLOCK_KEY),
+        ]);
         const nextMode = storedMode || 'none';
+        setFailedPins(Math.min(4, Math.max(0, Number(storedFailures) || 0)));
+        setCooldownUntil(Math.max(0, Number(storedBlock) || 0));
         if (!alive) return;
         setMode(nextMode);
         setSelectedMode(nextMode);
@@ -196,6 +204,10 @@ export default function App() {
       setError('Too many attempts. Please wait before trying again.');
       return;
     }
+    if (cooldownUntil > 0) {
+      await SecureStore.deleteItemAsync(PIN_BLOCK_KEY);
+      setCooldownUntil(0);
+    }
     if (!/^\d{6}$/.test(unlockPin)) {
       setError('Enter your six-digit PIN.');
       return;
@@ -203,20 +215,28 @@ export default function App() {
     try {
       const savedPin = await SecureStore.getItemAsync(PIN_KEY);
       if (savedPin && savedPin === unlockPin) {
+        await Promise.all([SecureStore.deleteItemAsync(PIN_FAIL_KEY), SecureStore.deleteItemAsync(PIN_BLOCK_KEY)]);
         setLocked(false);
         setUnlockPin('');
         setFailedPins(0);
+        setCooldownUntil(0);
         setError('');
         return;
       }
       const nextFailures = failedPins + 1;
-      setFailedPins(nextFailures);
       setUnlockPin('');
       if (nextFailures >= 5) {
-        setCooldownUntil(Date.now() + 30000);
+        const blockedUntil = Date.now() + 30000;
+        await Promise.all([
+          SecureStore.setItemAsync(PIN_FAIL_KEY, '0'),
+          SecureStore.setItemAsync(PIN_BLOCK_KEY, String(blockedUntil)),
+        ]);
+        setCooldownUntil(blockedUntil);
         setFailedPins(0);
         setError('Five incorrect attempts. App unlock is paused for 30 seconds.');
       } else {
+        await SecureStore.setItemAsync(PIN_FAIL_KEY, String(nextFailures));
+        setFailedPins(nextFailures);
         setError('Incorrect PIN. Please try again.');
       }
     } catch {
