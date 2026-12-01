@@ -11,7 +11,7 @@ appointments, and lets you share only what you choose with a supporter.
 
 ```bash
 npm start            # serves on http://localhost:8080
-npm test             # full web/API test suite (Node.js 22+; uses node:sqlite)
+npm test             # full web/API test suite (Node.js 22.13.0+; uses node:sqlite)
 ```
 
 Open `http://localhost:8080` in a browser. Install it to your home screen from the browser menu.
@@ -129,13 +129,14 @@ The `mobile/` folder is an Expo app. It shows the same web app inside a native W
 Steps, once:
 
 1. **Expo Go testing:** Install the Expo Go version compatible with SDK 58. In `mobile/`, run `npm install`, `npm run bundle:web`, then `npx expo start --tunnel`. Scan the QR code in Expo Go. Expo Go is the development preview; it is not where you install the standalone APK.
-2. **EAS APK build:** Add a GitHub Actions repository secret named `EXPO_TOKEN` using an access token from your Expo account. Then open **Actions → Android EAS preview APK → Run workflow**. The workflow initialises/links the EAS project and submits a preview APK build. Download the APK from the resulting EAS build page.
+2. **EAS APK build:** Add a GitHub Actions repository secret named `EXPO_TOKEN` using an access token from the Expo account that should own the project. The workflow uses the token’s default account; set the optional Actions variable `EAS_PROJECT_OWNER` to target a specific Expo organization or account. Then open **Actions → Android EAS preview APK → Run workflow**. The workflow initialises/links the EAS project and submits a preview APK build. Download the APK from the resulting EAS build page.
 3. **API configuration:** Deploy the API over HTTPS (for example Render, Fly.io, or Railway). Installed apps refuse plain HTTP. Set `ALLOWED_ORIGINS=https://app.endo-warrior.test` on the API, so the app's origin is allowed.
-4. **Local build alternative:** In `mobile/`, log in to Expo with `npx eas-cli@latest login` (or set `EXPO_TOKEN` in your shell), run `npx eas-cli@latest init` once to create/link the Expo project, then bundle the web app against your API and build:
+4. **Local build alternative:** In `mobile/`, log in to Expo with `npx eas-cli@latest login` (or set `EXPO_TOKEN` in your shell), run `npx eas-cli@latest init` once to create/link the Expo project, then set your API configuration and build. The build command bundles the web app using these settings:
 
 ```bash
 cd mobile
-EW_API_URL=https://your-api.example.com EW_APP_ORIGIN=https://app.endo-warrior.test npm run bundle:web
+export EW_API_URL=https://your-api.example.com
+export EW_APP_ORIGIN=https://app.endo-warrior.test
 npm run build:apk
 ```
 

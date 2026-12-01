@@ -15,16 +15,29 @@ const MUTED = '#70685E';
 const YELLOW_SOFT = '#FDF3C7';
 const YELLOW = '#F5C518';
 const GREEN = '#16834A';
-const MODE_KEY = 'ew:device-protection:mode:v1';
-const PIN_KEY = 'ew:device-protection:pin:v1';
-const PIN_FAIL_KEY = 'ew:device-protection:failed-attempts:v1';
-const PIN_BLOCK_KEY = 'ew:device-protection:blocked-until:v1';
+const PROTECTION_KEY = 'ew.device-protection.config.v1';
+const PIN_RETRY_KEY = 'ew.device-protection.pin-retry.v1';
 const MODES = [
   { id: 'none', title: 'No app lock', detail: 'Open straight into Endo-Warrior.' },
   { id: 'pin', title: 'PIN only', detail: 'Use a private six-digit PIN.' },
   { id: 'biometric', title: 'Biometrics', detail: 'Use fingerprint or face recognition. Device passcode fallback may be offered by Android/iOS.' },
   { id: 'both', title: 'Biometrics + PIN', detail: 'Biometrics for convenience, with your PIN as a fallback.' },
 ];
+
+function needsPinFor(mode) {
+  return mode === 'pin' || mode === 'both';
+}
+
+async function readProtection() {
+  const stored = await SecureStore.getItemAsync(PROTECTION_KEY);
+  if (stored === null) return null;
+  const config = JSON.parse(stored);
+  if (!MODES.some(({ id }) => id === config?.mode) ||
+      (needsPinFor(config.mode) && (typeof config.pin !== 'string' || !/^\d{6}$/.test(config.pin)))) {
+    throw new Error('Invalid protection settings');
+  }
+  return config;
+}
 
 async function applyUpdateIfAvailable() {
   if (__DEV__ || !Updates.isEnabled) return;
@@ -57,7 +70,13 @@ export default function App() {
   const [canGoBack, setCanGoBack] = useState(false);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState('none');
-  const [locked, setLocked] = useState(false);
+  const [locked, setLocked] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const protection = useRef(null);
+  const disableAfterUnlock = useRef(false);
+  const backgroundGeneration = useRef(0);
+  const operationInProgress = useRef(false);
   const [setupRequired, setSetupRequired] = useState(false);
   const [protectionOpen, setProtectionOpen] = useState(false);
   const [selectedMode, setSelectedMode] = useState('none');
@@ -68,34 +87,33 @@ export default function App() {
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioLabel, setBioLabel] = useState('Biometric authentication');
   const [saving, setSaving] = useState(false);
-  const [failedPins, setFailedPins] = useState(0);
-  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [unlocking, setUnlocking] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const config = await readProtection();
+        if (!alive) return;
+        const nextMode = config?.mode ?? 'none';
+        protection.current = config;
+        setMode(nextMode);
+        setSelectedMode(nextMode);
+        setLocked(nextMode !== 'none');
+        setSetupRequired(config === null);
+        setProtectionOpen(config === null);
+        setReady(true);
+      } catch {
+        if (alive) setLoadError(true);
+      }
+    })();
+    return () => { alive = false; };
+  }, [loadAttempt]);
 
   useEffect(() => {
     applyUpdateIfAvailable();
     let alive = true;
     (async () => {
-      try {
-        const [storedMode, storedFailures, storedBlock] = await Promise.all([
-          SecureStore.getItemAsync(MODE_KEY),
-          SecureStore.getItemAsync(PIN_FAIL_KEY),
-          SecureStore.getItemAsync(PIN_BLOCK_KEY),
-        ]);
-        const nextMode = storedMode || 'none';
-        setFailedPins(Math.min(4, Math.max(0, Number(storedFailures) || 0)));
-        setCooldownUntil(Math.max(0, Number(storedBlock) || 0));
-        if (!alive) return;
-        setMode(nextMode);
-        setSelectedMode(nextMode);
-        setLocked(nextMode !== 'none');
-        setSetupRequired(storedMode === null);
-        setProtectionOpen(storedMode === null);
-      } catch {
-        if (!alive) return;
-        setError('Secure device storage is unavailable. Protection settings could not be loaded.');
-        setSetupRequired(true);
-        setProtectionOpen(true);
-      }
       try {
         const hasHardware = await LocalAuthentication.hasHardwareAsync();
         const enrolled = await LocalAuthentication.isEnrolledAsync();
@@ -108,7 +126,6 @@ export default function App() {
       } catch {
         if (alive) setBioAvailable(false);
       }
-      if (alive) setReady(true);
     })();
     return () => { alive = false; };
   }, []);
@@ -117,15 +134,20 @@ export default function App() {
   // while locked so the health-data interface is not left visible behind the lock screen.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background' && mode !== 'none') {
+      if (state !== 'background') return;
+      backgroundGeneration.current += 1;
+      if (protection.current && protection.current.mode !== 'none') {
         setLocked(true);
         setUnlockPin('');
+        setProtectionOpen(false);
+        setNewPin('');
+        setConfirmPin('');
         setError('');
         setCanGoBack(false);
       }
     });
     return () => sub.remove();
-  }, [mode]);
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
@@ -142,8 +164,10 @@ export default function App() {
   }, [canGoBack, locked, protectionOpen]);
 
   async function saveProtection() {
+    if (!ready || locked || !protectionOpen || operationInProgress.current) return;
+    const generation = backgroundGeneration.current;
     setError('');
-    const needsPin = selectedMode === 'pin' || selectedMode === 'both';
+    const needsPin = needsPinFor(selectedMode);
     const needsBiometric = selectedMode === 'biometric' || selectedMode === 'both';
     if (needsPin && !/^\d{6}$/.test(newPin)) {
       setError('Choose a six-digit PIN.');
@@ -157,28 +181,56 @@ export default function App() {
       setError('No enrolled fingerprint or face biometric was detected. Enrol a biometric in your device settings, or choose PIN only.');
       return;
     }
+    operationInProgress.current = true;
     setSaving(true);
     try {
-      if (needsPin) await SecureStore.setItemAsync(PIN_KEY, newPin);
-      else await SecureStore.deleteItemAsync(PIN_KEY);
-      await SecureStore.setItemAsync(MODE_KEY, selectedMode);
-      setMode(selectedMode);
-      setLocked(false);
+      const config = { mode: selectedMode, pin: needsPin ? newPin : null };
+      await SecureStore.setItemAsync(PROTECTION_KEY, JSON.stringify(config));
+      const backgrounded = generation !== backgroundGeneration.current;
+      // If protection was disabled while backgrounding, finish this session's
+      // lock with the previous credentials before applying the new preference.
+      if (backgrounded && selectedMode === 'none' &&
+          protection.current && protection.current.mode !== 'none') {
+        disableAfterUnlock.current = true;
+      } else {
+        protection.current = config;
+        setMode(config.mode);
+      }
+      if (!backgrounded) setLocked(false);
+      else if (selectedMode !== 'none') setLocked(true);
       setSetupRequired(false);
       setProtectionOpen(false);
       setNewPin('');
       setConfirmPin('');
       setUnlockPin('');
       setError('');
-      setFailedPins(0);
     } catch {
-      setError('Could not save protection settings to the device secure store. Please try again.');
+      if (generation === backgroundGeneration.current) {
+        setError('Could not save protection settings to the device secure store. Please try again.');
+      }
     } finally {
+      operationInProgress.current = false;
       setSaving(false);
     }
   }
 
+  function finishUnlock(generation) {
+    if (generation !== backgroundGeneration.current) return;
+    if (disableAfterUnlock.current) {
+      disableAfterUnlock.current = false;
+      protection.current = { mode: 'none', pin: null };
+      setMode('none');
+    }
+    setLocked(false);
+    setUnlockPin('');
+    setError('');
+  }
+
   async function unlockWithBiometrics() {
+    if (!ready || !locked || operationInProgress.current) return;
+    const generation = backgroundGeneration.current;
+    operationInProgress.current = true;
+    setUnlocking(true);
     setError('');
     try {
       const result = await LocalAuthentication.authenticateAsync({
@@ -188,59 +240,66 @@ export default function App() {
         disableDeviceFallback: false,
       });
       if (result.success) {
-        setLocked(false);
-        setUnlockPin('');
-        setFailedPins(0);
-      } else if (result.error !== 'user_cancel' && result.error !== 'system_cancel' && result.error !== 'app_cancel') {
+        finishUnlock(generation);
+      } else if (generation === backgroundGeneration.current &&
+          !['user_cancel', 'system_cancel', 'app_cancel'].includes(result.error)) {
         setError('Biometric verification was not completed. Try again or use your PIN.');
       }
     } catch {
-      setError('Biometric verification is unavailable. Use your PIN if you configured one.');
+      if (generation === backgroundGeneration.current) {
+        setError('Biometric verification is unavailable. Use your PIN if you configured one.');
+      }
+    } finally {
+      operationInProgress.current = false;
+      setUnlocking(false);
     }
   }
 
   async function unlockWithPin() {
-    if (Date.now() < cooldownUntil) {
-      setError('Too many attempts. Please wait before trying again.');
-      return;
-    }
-    if (cooldownUntil > 0) {
-      await SecureStore.deleteItemAsync(PIN_BLOCK_KEY);
-      setCooldownUntil(0);
-    }
-    if (!/^\d{6}$/.test(unlockPin)) {
-      setError('Enter your six-digit PIN.');
-      return;
-    }
+    if (!ready || !locked || operationInProgress.current) return;
+    const generation = backgroundGeneration.current;
+    operationInProgress.current = true;
+    setUnlocking(true);
+    const reportError = (message) => {
+      if (generation === backgroundGeneration.current) setError(message);
+    };
     try {
-      const savedPin = await SecureStore.getItemAsync(PIN_KEY);
-      if (savedPin && savedPin === unlockPin) {
-        await Promise.all([SecureStore.deleteItemAsync(PIN_FAIL_KEY), SecureStore.deleteItemAsync(PIN_BLOCK_KEY)]);
-        setLocked(false);
-        setUnlockPin('');
-        setFailedPins(0);
-        setCooldownUntil(0);
-        setError('');
+      const stored = await SecureStore.getItemAsync(PIN_RETRY_KEY);
+      const { failures, blockedUntil } = stored === null
+        ? { failures: 0, blockedUntil: 0 }
+        : JSON.parse(stored);
+      if (!Number.isInteger(failures) || failures < 0 || failures > 4 ||
+          !Number.isFinite(blockedUntil) || blockedUntil < 0) {
+        throw new Error('Invalid PIN retry state');
+      }
+      if (Date.now() < blockedUntil) {
+        reportError('Too many attempts. Please wait before trying again.');
         return;
       }
-      const nextFailures = failedPins + 1;
-      setUnlockPin('');
-      if (nextFailures >= 5) {
-        const blockedUntil = Date.now() + 30000;
-        await Promise.all([
-          SecureStore.setItemAsync(PIN_FAIL_KEY, '0'),
-          SecureStore.setItemAsync(PIN_BLOCK_KEY, String(blockedUntil)),
-        ]);
-        setCooldownUntil(blockedUntil);
-        setFailedPins(0);
-        setError('Five incorrect attempts. App unlock is paused for 30 seconds.');
-      } else {
-        await SecureStore.setItemAsync(PIN_FAIL_KEY, String(nextFailures));
-        setFailedPins(nextFailures);
-        setError('Incorrect PIN. Please try again.');
+      if (!/^\d{6}$/.test(unlockPin)) {
+        reportError('Enter your six-digit PIN.');
+        return;
       }
+      if (protection.current?.pin === unlockPin) {
+        await SecureStore.deleteItemAsync(PIN_RETRY_KEY);
+        finishUnlock(generation);
+        return;
+      }
+      const nextFailures = failures + 1;
+      const blocked = nextFailures >= 5;
+      await SecureStore.setItemAsync(PIN_RETRY_KEY, JSON.stringify({
+        failures: blocked ? 0 : nextFailures,
+        blockedUntil: blocked ? Date.now() + 30000 : 0,
+      }));
+      setUnlockPin('');
+      reportError(blocked
+        ? 'Five incorrect attempts. App unlock is paused for 30 seconds.'
+        : 'Incorrect PIN. Please try again.');
     } catch {
-      setError('Could not read the PIN from secure device storage. Restart the app and try again.');
+      reportError('Could not access PIN verification data in secure device storage. Please try again.');
+    } finally {
+      operationInProgress.current = false;
+      setUnlocking(false);
     }
   }
 
@@ -256,7 +315,18 @@ export default function App() {
     return (
       <SafeAreaView style={styles.safe}>
         <StatusBar style="dark" backgroundColor={YELLOW_SOFT} />
-        <View style={styles.center}><Text style={styles.brand}>Endo-Warrior</Text><Text style={styles.muted}>Preparing secure app access…</Text></View>
+        <View style={styles.center}>
+          <Text style={styles.brand}>Endo-Warrior</Text>
+          {loadError ? (
+            <>
+              <Text accessibilityLiveRegion="polite" style={styles.error}>Secure device storage is unavailable. Protection settings could not be loaded.</Text>
+              <ActionButton title="Retry" onPress={() => {
+                setLoadError(false);
+                setLoadAttempt((attempt) => attempt + 1);
+              }} />
+            </>
+          ) : <Text style={styles.muted}>Preparing secure app access…</Text>}
+        </View>
       </SafeAreaView>
     );
   }
@@ -271,7 +341,7 @@ export default function App() {
           <Text style={styles.lockTitle}>Your app is locked</Text>
           <Text style={styles.muted}>Verify it is you to view your private information.</Text>
           {(mode === 'biometric' || mode === 'both') && (
-            <ActionButton title={bioLabel === 'Biometric authentication' ? 'Unlock with biometrics' : `Unlock with ${bioLabel.toLowerCase()}`} onPress={unlockWithBiometrics} />
+            <ActionButton title={bioLabel === 'Biometric authentication' ? 'Unlock with biometrics' : `Unlock with ${bioLabel.toLowerCase()}`} onPress={unlockWithBiometrics} disabled={unlocking || saving} />
           )}
           {(mode === 'pin' || mode === 'both') && (
             <View style={styles.pinArea}>
@@ -287,9 +357,10 @@ export default function App() {
                 placeholderTextColor="#9A9187"
                 style={styles.pinInput}
                 returnKeyType="done"
+                editable={!unlocking && !saving}
                 onSubmitEditing={unlockWithPin}
               />
-              <ActionButton title="Unlock with PIN" onPress={unlockWithPin} secondary={mode === 'both'} />
+              <ActionButton title="Unlock with PIN" onPress={unlockWithPin} secondary={mode === 'both'} disabled={unlocking || saving} />
             </View>
           )}
           {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
@@ -302,28 +373,30 @@ export default function App() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar style="dark" backgroundColor={YELLOW_SOFT} />
-      <View style={styles.nativeBar}>
-        <Text style={styles.nativeBrand}>🎗️ Endo-Warrior</Text>
-        <Pressable accessibilityRole="button" onPress={openProtectionSettings} style={styles.securityButton}>
-          <Text style={styles.securityButtonText}>App protection</Text>
-        </Pressable>
-      </View>
-      <WebView
-        ref={webRef}
-        style={styles.web}
-        source={{ html: WEB_APP_HTML, baseUrl: WEB_APP_ORIGIN }}
-        originWhitelist={[WEB_APP_ORIGIN.replace(/\/$/, ''), 'about:blank']}
-        javaScriptEnabled
-        domStorageEnabled
-        allowFileAccess={false}
-        allowFileAccessFromFileURLs={false}
-        allowUniversalAccessFromFileURLs={false}
-        setSupportMultipleWindows={false}
-        onNavigationStateChange={(state) => setCanGoBack(state.canGoBack)}
-        onShouldStartLoadWithRequest={(request) =>
-          request.url.startsWith(WEB_APP_ORIGIN) || request.url.startsWith('about:blank')
-        }
-      />
+      {!setupRequired && (<>
+        <View style={styles.nativeBar}>
+          <Text style={styles.nativeBrand}>🎗️ Endo-Warrior</Text>
+          <Pressable accessibilityRole="button" onPress={openProtectionSettings} style={styles.securityButton}>
+            <Text style={styles.securityButtonText}>App protection</Text>
+          </Pressable>
+        </View>
+        <WebView
+          ref={webRef}
+          style={styles.web}
+          source={{ html: WEB_APP_HTML, baseUrl: WEB_APP_ORIGIN }}
+          originWhitelist={[WEB_APP_ORIGIN.replace(/\/$/, ''), 'about:blank']}
+          javaScriptEnabled
+          domStorageEnabled
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          setSupportMultipleWindows={false}
+          onNavigationStateChange={(state) => setCanGoBack(state.canGoBack)}
+          onShouldStartLoadWithRequest={(request) =>
+            request.url.startsWith(WEB_APP_ORIGIN) || request.url.startsWith('about:blank')
+          }
+        />
+      </>)}
       <ModalProtection
         visible={protectionOpen}
         setupRequired={setupRequired}

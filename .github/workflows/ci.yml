@@ -25,7 +25,8 @@ jobs:
         run: npm ci
       - name: Check JavaScript syntax
         run: |
-          find . -type f -name '*.js' -not -path './node_modules/*' -not -path './mobile/node_modules/*' -print0 | xargs -0 -n1 node --check
+          # Expo export validates the JSX entry point in the Android job.
+          find . -type f -name '*.js' -not -path './node_modules/*' -not -path './mobile/node_modules/*' -not -path './mobile/App.js' -print0 | xargs -0 -n1 node --check
       - name: Run test suite
         run: npm test
 

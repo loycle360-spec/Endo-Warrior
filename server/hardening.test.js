@@ -7,7 +7,7 @@ let server;
 let base;
 
 before(async () => {
-  server = createApp(openDb(':memory:')).listen(0);
+  server = createApp(openDb(':memory:'), { allowedOrigins: ['http://localhost:8080'] }).listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });

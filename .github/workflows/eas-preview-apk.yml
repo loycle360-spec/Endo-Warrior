@@ -29,7 +29,13 @@ jobs:
         working-directory: mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx eas-cli@latest init --non-interactive
+          EAS_PROJECT_OWNER: ${{ vars.EAS_PROJECT_OWNER }}
+        run: |
+          args=(--force --non-interactive)
+          if [[ -n "$EAS_PROJECT_OWNER" ]]; then
+            args+=(--account "$EAS_PROJECT_OWNER")
+          fi
+          npx eas-cli@latest init "${args[@]}"
       - name: Build preview APK
         working-directory: mobile
         env:
