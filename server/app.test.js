@@ -314,3 +314,59 @@ test('owner cannot change grants for a supporter they do not have', async () => 
   });
   assert.equal(res.status, 404);
 });
+
+test('CORS allows only the web app origin; API responses are cross-origin readable', async () => {
+  const ok = await fetch(base + '/api/health', { headers: { origin: 'http://localhost:8080' } });
+  assert.equal(ok.headers.get('access-control-allow-origin'), 'http://localhost:8080');
+  assert.equal(ok.headers.get('cross-origin-resource-policy'), 'cross-origin');
+  const other = await fetch(base + '/api/health', { headers: { origin: 'https://evil.example' } });
+  assert.equal(other.headers.get('access-control-allow-origin'), null);
+  const pre = await fetch(base + '/api/supporters', { method: 'OPTIONS', headers: { origin: 'http://localhost:8080' } });
+  assert.equal(pre.status, 204);
+});
+
+test('supporters see the people who share with them, with only granted categories', async () => {
+  const owner = await register('swm');
+  const sup = await register('swm-sup');
+  await pairActive(owner, sup, ['check_in_status', 'medication_reminders']);
+  const list = await api('GET', '/api/shared-with-me', { token: sup.token });
+  assert.equal(list.status, 200);
+  const entry = list.body.owners.find((o) => o.ownerId === owner.id);
+  assert.deepEqual([...entry.categories].sort(), ['check_in_status', 'medication_reminders']);
+
+  await api('DELETE', `/api/supporters/${sup.id}`, { token: owner.token });
+  const after = await api('GET', '/api/shared-with-me', { token: sup.token });
+  assert.equal(after.body.owners.find((o) => o.ownerId === owner.id), undefined);
+});
+
+test('owner sees invitations move from pending to accepted, then leave the list once active', async () => {
+  const owner = await register('invlist');
+  const sup = await register('invlist-sup');
+  const inv = await invite(owner, ['check_in_status']);
+  const find = async () => (await api('GET', '/api/invitations', { token: owner.token })).body.invitations.find((i) => i.id === inv.invitationId);
+  assert.equal((await find()).status, 'pending');
+  await api('POST', '/api/invitations/accept', { token: sup.token, body: { token: inv.token } });
+  assert.equal((await find()).status, 'accepted');
+  await api('POST', `/api/invitations/${inv.invitationId}/activate`, { token: owner.token });
+  assert.equal(await find(), undefined);
+});
+
+test('an unused code past its window is listed as expired', async () => {
+  const owner = await register('invexp');
+  const inv = await invite(owner, ['check_in_status']);
+  db.prepare('UPDATE invitations SET accept_by = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), inv.invitationId);
+  const list = await api('GET', '/api/invitations', { token: owner.token });
+  assert.equal(list.body.invitations.find((i) => i.id === inv.invitationId).status, 'expired');
+});
+
+test('owner lists active emergency shares and can end them', async () => {
+  const owner = await register('emlist');
+  const sup = await register('emlist-sup');
+  await pairActive(owner, sup, ['check_in_status']);
+  const share = await api('POST', '/api/emergency-shares', { token: owner.token, body: { supporterId: sup.id, minutes: 15 } });
+  const listed = await api('GET', '/api/me/emergency-shares', { token: owner.token });
+  assert.equal(listed.body.shares.length, 1);
+  assert.equal(listed.body.shares[0].id, share.body.id);
+  await api('POST', `/api/emergency-shares/${share.body.id}/end`, { token: owner.token });
+  assert.equal((await api('GET', '/api/me/emergency-shares', { token: owner.token })).body.shares.length, 0);
+});

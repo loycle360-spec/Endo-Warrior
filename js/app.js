@@ -1,4 +1,7 @@
 import { load, save, uid, emptyState } from './store.js';
+import { esc, fmtDate, fmtDateTime } from './util.js';
+import { viewCircle, viewEmergency, circleActions, circleForms, circleChange } from './circle.js';
+import { syncAll } from './sync.js';
 import {
   CATEGORIES, UNLOCKED, LOCKED, defaultGrants, sanitizeGrants, supporterSnapshot, isLive,
 } from './permissions.js';
@@ -7,16 +10,13 @@ let S = load();
 
 // ---------- helpers ----------
 const $ = (sel) => document.querySelector(sel);
-const esc = (v) =>
-  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nowIso = () => new Date().toISOString();
 const localDay = (offset = 0) => new Date(Date.now() + offset * 864e5).toLocaleDateString('en-CA');
 const today = () => localDay(0);
-const fmtDate = (s) =>
-  new Date(s.length === 10 ? `${s}T12:00:00` : s).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
-const fmtDateTime = (s) =>
-  new Date(s).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const commit = () => save(S);
+const commit = () => {
+  save(S);
+  syncAll(S);
+};
 const str = (fd, k) => (fd.get(k) ?? '').toString().trim();
 const raw = (fd, k) => (fd.get(k) ?? '').toString();
 const all = (fd, k) => fd.getAll(k).map(String);
@@ -318,112 +318,6 @@ function viewPrep() {
   </section>`;
 }
 
-function renderPreview(p) {
-  if (!p.active) {
-    return `<p class="muted">Nothing is shared right now${p.reason === 'paused' ? ' because sharing is paused' : ' because access is off or expired'}.</p>`;
-  }
-  const lines = [];
-  if (p.status) lines.push(`Check-in: ${CHECKIN[p.status] ?? p.status}${p.need ? ` · needs: ${p.need}` : ''}`);
-  if (p.medications) lines.push(`Medications: ${p.medications.taken} of ${p.medications.total} taken today`);
-  if (p.nextAppointment) lines.push(`Next appointment: ${fmtDate(p.nextAppointment.date)} ${p.nextAppointment.time}`);
-  if (p.severeFlare) lines.push('Severe flare logged in the last 12 hours');
-  return lines.length
-    ? lines.map((l) => `<p class="small">${esc(l)}</p>`).join('')
-    : '<p class="muted">Nothing from the enabled options has data yet.</p>';
-}
-
-function supporterForm(s) {
-  const grants = s ? s.grants : defaultGrants();
-  const exp = s ? s.expiresAt.slice(0, 10) : addDays(90);
-  return `
-  <form data-form="supporter" ${s ? `data-id="${s.id}"` : ''} class="stack">
-    <label>Name<input name="name" required value="${esc(s?.name)}" autocomplete="off"></label>
-    <label>Relationship
-      <select name="relationship">${RELATIONSHIPS.map((r) => `<option value="${r}" ${s?.relationship === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
-    </label>
-    <label>Contact (kept on this device only)<input name="contact" value="${esc(s?.contact)}" placeholder="Phone or email"></label>
-    <fieldset><legend>Tick what they can see</legend>
-      ${UNLOCKED.map((k) => `
-        <label class="check"><input type="checkbox" name="grant" value="${k}" ${grants[k] ? 'checked' : ''}>
-          <span><strong>${CATEGORIES[k].label}</strong><br><span class="small muted">${CATEGORIES[k].help}</span></span>
-        </label>`).join('')}
-      <p class="small"><strong>Always private:</strong> ${LOCKED.map((k) => CATEGORIES[k].label).join(', ')}.</p>
-    </fieldset>
-    <label>Access ends<input type="date" name="expiresAt" required value="${exp}" min="${today()}"></label>
-    <button class="btn btn-primary" type="submit">${s ? 'Save changes' : 'Add supporter'}</button>
-  </form>`;
-}
-
-function supporterCard(s) {
-  const status = s.revokedAt ? 'revoked' : s.status === 'paused' ? 'paused' : isLive(s) ? 'active' : 'expired';
-  const on = UNLOCKED.filter((k) => s.grants[k]).map((k) => CATEGORIES[k].label);
-  return `
-  <article class="card supporter">
-    <header>
-      <h3>${esc(s.name)} <span class="badge ${status}">${status}</span></h3>
-      <p class="small muted">${esc(s.relationship)} · access ends ${fmtDate(s.expiresAt)}</p>
-    </header>
-    <p class="small">Can see: ${on.length ? on.join(', ') : 'nothing right now'}</p>
-    <p class="small muted">Never: ${LOCKED.map((k) => CATEGORIES[k].label).join(', ')}</p>
-    ${s.revokedAt ? '' : `
-      <div class="row">
-        <button class="btn" data-action="toggle-supporter" data-id="${s.id}">${s.status === 'paused' ? 'Resume' : 'Pause'}</button>
-        <button class="btn danger" data-action="revoke" data-id="${s.id}">Revoke access</button>
-      </div>
-      <details><summary>Edit access</summary>${supporterForm(s)}</details>`}
-    <details><summary>What ${esc(s.name)} sees right now</summary>${renderPreview(supporterSnapshot(S, s))}</details>
-  </article>`;
-}
-
-function viewCircle() {
-  const paused = S.settings.sharingPaused;
-  return `
-  <h2>Support Circle</h2>
-  <p class="muted">You control what is shared. Supporters see only the boxes you tick.</p>
-  <section class="card ${paused ? 'warn' : ''}">
-    <p><strong>${paused ? 'All sharing is paused.' : 'Sharing is on.'}</strong></p>
-    <button class="btn ${paused ? 'btn-primary' : ''}" data-action="pause-all">${paused ? 'Resume sharing' : 'Pause all sharing'}</button>
-  </section>
-  ${S.supporters.length ? S.supporters.map(supporterCard).join('') : '<p class="muted">No supporters yet. Add someone you trust.</p>'}
-  <details class="card"><summary>+ Add a supporter</summary>${supporterForm()}</details>
-  <section class="card"><h3>Private activity log</h3>
-    ${S.audit.slice(0, 20).map((a) => `<p class="small">${fmtDateTime(a.at)} · ${esc(a.type.replace(/_/g, ' '))} ${esc(a.detail)}</p>`).join('') || '<p class="muted">Nothing yet.</p>'}
-  </section>`;
-}
-
-function viewEmergency() {
-  const e = S.emergency;
-  const meds = activeMeds();
-  return `
-  <a href="#/home" class="back">← Home</a>
-  <h2>Emergency card</h2>
-  <div class="alert urgent" role="note">
-    <strong>If it is an emergency, call now. Do not wait for the app.</strong>
-    In South Africa dial <strong>112</strong> from a mobile or <strong>10177</strong> for an ambulance.
-    Seek urgent care for severe chest pain, fainting, heavy bleeding that will not stop, sudden severe pain,
-    or any thoughts of harming yourself (SADAG: 0800 567 567).
-  </div>
-  <section class="card">
-    <h3>${esc(S.profile.name) || 'Name not set'}</h3>
-    <p>Allergies: ${esc(e.allergies) || 'None recorded'}</p>
-    <p>Medications: ${meds.map((m) => `${esc(m.name)} ${esc(m.dose)}`).join(', ') || 'None recorded'}</p>
-    <p>Clinician: ${esc(e.clinician) || '—'}</p>
-    <p>Nearest hospital: ${esc(e.hospital) || '—'}</p>
-    <p>Emergency contacts:</p><pre class="plainpre">${esc(e.contacts) || '—'}</pre>
-    <p>My red flags: ${esc(e.redFlags) || '—'}</p>
-  </section>
-  <details class="card"><summary>Edit emergency card</summary>
-    <form data-form="emergency" class="stack">
-      <label>Emergency contacts (one per line: name, number)<textarea name="contacts" rows="3">${esc(e.contacts)}</textarea></label>
-      <label>Nearest hospital<input name="hospital" value="${esc(e.hospital)}"></label>
-      <label>My clinician<input name="clinician" value="${esc(e.clinician)}"></label>
-      <label>Allergies<input name="allergies" value="${esc(e.allergies)}"></label>
-      <label>My personal red flags<textarea name="redFlags" rows="3">${esc(e.redFlags)}</textarea></label>
-      <button class="btn btn-primary" type="submit">Save card</button>
-    </form>
-  </details>`;
-}
-
 function viewSettings() {
   const p = S.profile;
   const st = S.settings;
@@ -461,14 +355,14 @@ function viewSettings() {
 
 const VIEWS = {
   home: viewHome, flare: viewFlare, log: viewLog, meds: viewMeds, care: viewCare,
-  prep: viewPrep, circle: viewCircle, settings: viewSettings, emergency: viewEmergency,
+  prep: viewPrep, circle: viewCircle, settings: viewSettings, emergency: () => viewEmergency(S),
 };
 
-function route() {
+async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0] || 'home';
   const key = VIEWS[name] ? name : 'home';
   document.body.dataset.view = key;
-  $('#main').innerHTML = VIEWS[key]();
+  $('#main').innerHTML = await VIEWS[key]();
   document.querySelectorAll('[data-nav]').forEach((a) => {
     a.setAttribute('aria-current', a.dataset.nav === key ? 'page' : 'false');
   });
@@ -498,7 +392,7 @@ function autosaveFlare() {
     startedAt: S.draft?.startedAt ?? nowIso(),
     updatedAt: nowIso(),
   };
-  commit();
+  save(S);
   const status = $('#draftStatus');
   if (status) status.textContent = 'Draft saved on this device';
 }
@@ -573,30 +467,6 @@ const actions = {
     if (!confirm('Remove this appointment?')) return;
     S.appointments = S.appointments.filter((a) => a.id !== el.dataset.id);
     commit();
-    route();
-  },
-  'toggle-supporter'(el) {
-    const s = S.supporters.find((x) => x.id === el.dataset.id);
-    if (!s || s.revokedAt) return;
-    s.status = s.status === 'paused' ? 'active' : 'paused';
-    commit();
-    audit(s.status === 'paused' ? 'sharing_paused' : 'sharing_resumed', s.name);
-    route();
-  },
-  revoke(el) {
-    const s = S.supporters.find((x) => x.id === el.dataset.id);
-    if (!s || !confirm(`Remove ${s.name}'s access? They will no longer see anything shared.`)) return;
-    s.status = 'revoked';
-    s.revokedAt = nowIso();
-    commit();
-    audit('access_revoked', s.name);
-    route();
-    toast(`${s.name}'s access is removed.`);
-  },
-  'pause-all'() {
-    S.settings.sharingPaused = !S.settings.sharingPaused;
-    commit();
-    audit(S.settings.sharingPaused ? 'all_sharing_paused' : 'all_sharing_resumed');
     route();
   },
   print: () => window.print(),
@@ -703,35 +573,6 @@ const forms = {
     route();
     toast('Appointment saved.');
   },
-  supporter(form) {
-    const fd = new FormData(form);
-    const name = str(fd, 'name');
-    const expires = new Date(`${str(fd, 'expiresAt')}T23:59:59`);
-    if (!name) return toast('Add a name.');
-    if (!(expires > new Date())) return toast('Choose a future end date.');
-    const grants = sanitizeGrants(Object.fromEntries(all(fd, 'grant').map((k) => [k, true])));
-    const fields = {
-      name,
-      relationship: str(fd, 'relationship'),
-      contact: str(fd, 'contact'),
-      grants,
-      expiresAt: expires.toISOString(),
-    };
-    const id = form.dataset.id;
-    if (id) {
-      const s = S.supporters.find((x) => x.id === id);
-      if (!s || s.revokedAt) return toast('This supporter was removed. Invite them again.');
-      Object.assign(s, fields);
-      audit('permissions_changed', name);
-      toast('Access updated.');
-    } else {
-      S.supporters.push({ id: uid(), ...fields, status: 'active', createdAt: nowIso(), revokedAt: null });
-      audit('supporter_added', name);
-      toast(`${name} added with the boxes you ticked.`);
-    }
-    commit();
-    route();
-  },
   profile(form) {
     const fd = new FormData(form);
     S.profile = {
@@ -769,7 +610,7 @@ const forms = {
 // ---------- wiring ----------
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
-  const fn = el && actions[el.dataset.action];
+  const fn = el && { ...actions, ...circleActions }[el.dataset.action];
   if (fn) {
     e.preventDefault();
     fn(el);
@@ -777,7 +618,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('submit', (e) => {
   const form = e.target;
-  const fn = form.dataset?.form && forms[form.dataset.form];
+  const fn = form.dataset?.form && { ...forms, ...circleForms }[form.dataset.form];
   if (!fn) return;
   e.preventDefault();
   fn(form);
@@ -785,6 +626,10 @@ document.addEventListener('submit', (e) => {
 for (const type of ['input', 'change']) {
   document.addEventListener(type, (e) => {
     if (e.target.closest('#flareForm')) autosaveFlare();
+    if (type === 'change' && e.target.dataset?.grant) {
+      circleChange(e.target);
+      return;
+    }
     const key = e.target.dataset?.setting;
     if (key) {
       S.settings[key] = e.target.checked;
@@ -794,6 +639,8 @@ for (const type of ['input', 'change']) {
   });
 }
 window.addEventListener('hashchange', route);
+window.addEventListener('ew:render', () => route());
+window.addEventListener('ew:toast', (e) => toast(e.detail));
 applySettings();
 if (!location.hash) location.hash = '#/home';
 route();

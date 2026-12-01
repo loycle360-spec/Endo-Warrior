@@ -69,10 +69,29 @@ sw.js                Offline cache for the app shell
 manifest.webmanifest Installable PWA metadata
 ```
 
+## Connecting the app to the server
+
+Run both in two terminals:
+
+```bash
+npm run api    # API on http://localhost:4000
+npm run web    # web app on http://localhost:8080
+```
+
+Open the app, go to **Support Circle**, create an account (or sign in), and check the server address. The web app allows the origin `http://localhost:8080` by default; set `ALLOWED_ORIGINS` for another address.
+
+What syncs when you are signed in:
+- **Check-in, flare, medication doses, and appointments** send only the summary fields shown in `js/sync.js` (`statusPayload`). Journal text, symptoms, triggers, and notes never leave the device.
+- **The emergency card** is saved to the server each time you save it locally.
+- **Support Circle** runs entirely on the server: invite, accept, turn on access, change boxes, pause, revoke, and the activity log.
+- **Emergency sharing** starts and ends from the Emergency screen.
+
+When signed out, or offline, everything keeps working on the device. Sharing simply waits.
+
 ## Suggested next steps
 
 - Encrypted local store with a PIN or biometric lock.
-- Supporter invitations and real sync with the backend.
+- Encrypted contact details and invitation delivery by email or SMS.
 - Voice-to-text for notes (Web Speech API where supported).
 - Treatment-response rating (0–5) per intervention.
 - Printable PDF export of the visit summary with a clinician-facing layout.
@@ -107,6 +126,6 @@ Node 22+ (uses the built-in `node:sqlite`). Start with `npm run api` (port 4000,
 - Invitation codes are stored only as SHA-256 hashes and can be used once.
 - Emergency sharing is independent of "pause all", but revocation ends it. This is a deliberate choice: an emergency should not depend on a pause switch. Change it in `server/app.js` if you disagree.
 
-**Not yet included:** SMS or email delivery of invitations (the code is returned to the owner, who passes it on), the connection between the front-end app and this API, and encryption of contact details at rest. Start the app's sharing screens against this API next.
+**Not yet included:** SMS or email delivery of invitations (the code is returned to the owner, who passes it on), and encryption of contact details at rest.
 
-Run the tests with `npm test`. There are 28 in total: 6 for the permission rules and 22 for the API.
+Run the tests with `npm test`. There are 39 in total: 6 for the permission rules, 3 for the sync whitelist, 22 for the API, 7 for the web client's API wiring, and 1 end-to-end test that runs the real client against the live server.

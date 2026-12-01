@@ -24,7 +24,24 @@ export function createApp(db, options = {}) {
   const limits = { authMax: 20, inviteMax: 20, ...options };
   const app = express();
   app.disable('x-powered-by');
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+  // The web app runs on a different origin, so allow only the origins listed for it.
+  // Auth is a bearer token, not cookies, so credentialed CORS is not needed.
+  const allowedOrigins = options.allowedOrigins
+    ?? (process.env.ALLOWED_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080').split(',').map((o) => o.trim());
+  app.use((req, res, next) => {
+    const origin = req.get('origin');
+    if (origin && allowedOrigins.includes(origin)) {
+      res.set('Access-Control-Allow-Origin', origin);
+      res.set('Vary', 'Origin');
+      res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.set('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
   app.use(express.json({ limit: '16kb' }));
 
   const one = (sql, ...p) => db.prepare(sql).get(...p);
@@ -391,6 +408,65 @@ export function createApp(db, options = {}) {
       req.user.id,
     );
     res.json({ activity: rows });
+  });
+
+  // ---------- lists for the web app ----------
+  app.get('/api/invitations', auth, (req, res) => {
+    const rows = many(
+      `SELECT i.id, i.relationship, i.status, i.accept_by, i.grant_expires_at, u.display_name AS supporter
+         FROM invitations i LEFT JOIN users u ON u.id = i.supporter_id
+        WHERE i.owner_id = ? AND i.status IN ('pending','accepted')
+        ORDER BY i.created_at DESC`,
+      req.user.id,
+    );
+    res.json({
+      invitations: rows.map((r) => ({
+        id: r.id,
+        relationship: r.relationship,
+        status: r.status === 'pending' && r.accept_by <= now() ? 'expired' : r.status,
+        acceptBy: r.accept_by,
+        grantExpiresAt: r.grant_expires_at,
+        supporter: r.supporter ?? null,
+      })),
+    });
+  });
+
+  app.get('/api/shared-with-me', auth, (req, res) => {
+    const t = now();
+    const grants = many(
+      `SELECT g.owner_id, u.display_name, g.category FROM grants g
+         JOIN users u ON u.id = g.owner_id
+        WHERE g.supporter_id = ? AND g.status = 'active' AND g.enabled = 1 AND g.paused = 0
+          AND g.valid_until > ? AND u.sharing_paused = 0`,
+      req.user.id, t,
+    );
+    const emergencies = many(
+      `SELECT e.owner_id, e.ends_at, u.display_name FROM emergency_shares e
+         JOIN users u ON u.id = e.owner_id
+        WHERE e.supporter_id = ? AND e.ended_at IS NULL AND e.ends_at > ?`,
+      req.user.id, t,
+    );
+    const owners = new Map();
+    const ensure = (id, name) => {
+      if (!owners.has(id)) owners.set(id, { ownerId: id, name, categories: [], emergency: null });
+      return owners.get(id);
+    };
+    for (const r of grants) ensure(r.owner_id, r.display_name).categories.push(r.category);
+    for (const e of emergencies) ensure(e.owner_id, e.display_name).emergency = { endsAt: e.ends_at };
+    res.json({ owners: [...owners.values()] });
+  });
+
+  app.get('/api/me/emergency-shares', auth, (req, res) => {
+    const rows = many(
+      `SELECT e.id, e.ends_at, e.include_card, u.display_name FROM emergency_shares e
+         JOIN users u ON u.id = e.supporter_id
+        WHERE e.owner_id = ? AND e.ended_at IS NULL AND e.ends_at > ?
+        ORDER BY e.ends_at`,
+      req.user.id, now(),
+    );
+    res.json({
+      shares: rows.map((r) => ({ id: r.id, endsAt: r.ends_at, includeCard: !!r.include_card, supporter: r.display_name })),
+    });
   });
 
   app.use((req, res) => res.status(404).json({ error: 'not_found' }));
