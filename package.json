@@ -5,7 +5,13 @@
   "description": "Privacy-first companion for endometriosis, adenomyosis and fibroids",
   "type": "module",
   "scripts": {
-    "start": "python3 -m http.server 8080",
-    "test": "node --test js/permissions.test.js"
+    "start": "node server/index.js",
+    "web": "python3 -m http.server 8080",
+    "api": "node server/index.js",
+    "test": "node --test js/permissions.test.js server/app.test.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "helmet": "^8.3.0"
   }
 }

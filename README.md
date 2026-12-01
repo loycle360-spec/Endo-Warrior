@@ -76,3 +76,37 @@ manifest.webmanifest Installable PWA metadata
 - Voice-to-text for notes (Web Speech API where supported).
 - Treatment-response rating (0–5) per intervention.
 - Printable PDF export of the visit summary with a clinician-facing layout.
+
+## Backend API (v0.2)
+
+Node 22+ (uses the built-in `node:sqlite`). Start with `npm run api` (port 4000, or `PORT`). Data is kept in `data/endo-warrior.db`, or `DB_PATH`.
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| POST | `/api/auth/register`, `/login`, `/logout` | anyone | Accounts (scrypt-hashed passwords, 7-day bearer sessions stored hashed) |
+| POST | `/api/invitations` | owner | Creates a one-time code (15-minute accept window). Locked categories are refused |
+| POST | `/api/invitations/accept` | supporter | Redeems the code. Grants stay `awaiting_activation` |
+| POST | `/api/invitations/:id/activate` | owner | Turns the accepted grants on |
+| GET | `/api/supporters` | owner | Each supporter and their grant states |
+| PATCH | `/api/supporters/:id/grants` | owner | Toggles categories. Locked categories are refused |
+| POST | `/api/supporters/:id/pause`, `/resume` | owner | Pauses one supporter |
+| POST | `/api/me/sharing/pause`, `/resume` | owner | Pauses all sharing |
+| DELETE | `/api/supporters/:id` | owner | Revokes access and ends any emergency share immediately |
+| PUT | `/api/me/status` | owner | Shares check-in, medication counts, next appointment, severe-flare time. No journal text |
+| PUT | `/api/me/emergency-card` | owner | Emergency card fields |
+| GET | `/api/shared/:ownerId/status` | supporter | Returns only the categories currently granted. Otherwise `403` |
+| POST | `/api/emergency-shares` | owner | Time-limited emergency share (5–120 minutes) |
+| POST | `/api/emergency-shares/:id/end` | owner | Ends it immediately |
+| GET | `/api/shared/:ownerId/emergency` | supporter | Emergency card while a share is active |
+| GET | `/api/me/activity` | owner | Last 100 access events (who viewed what, when) |
+
+**How the rules are enforced:**
+- Every supporter read queries the grants table for that exact owner, supporter, and category, and checks status, enabled, paused, and expiry. Nothing is cached.
+- The database itself refuses sensitive categories (`CHECK` constraint), in addition to the code.
+- A denied request returns the same `403` whatever the reason, so the API does not reveal who has a relationship with whom.
+- Invitation codes are stored only as SHA-256 hashes and can be used once.
+- Emergency sharing is independent of "pause all", but revocation ends it. This is a deliberate choice: an emergency should not depend on a pause switch. Change it in `server/app.js` if you disagree.
+
+**Not yet included:** SMS or email delivery of invitations (the code is returned to the owner, who passes it on), the connection between the front-end app and this API, and encryption of contact details at rest. Start the app's sharing screens against this API next.
+
+Run the tests with `npm test`. There are 28 in total: 6 for the permission rules and 22 for the API.
