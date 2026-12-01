@@ -10,7 +10,8 @@ appointments, and lets you share only what you choose with a supporter.
 ## Run it
 
 ```bash
-npm start            # serves on http://localhost:8080
+npm run api          # API on http://localhost:4000
+npm run web          # web app on http://localhost:8080
 npm test             # full web/API test suite (Node.js 22.13.0+; uses node:sqlite)
 ```
 

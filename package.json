@@ -6,9 +6,9 @@
   "type": "module",
   "scripts": {
     "start": "node server/index.js",
-    "web": "python3 -m http.server 8080",
+    "web": "node server/web.js",
     "api": "node server/index.js",
-    "web:serve": "python3 -m http.server 8080",
+    "web:serve": "node server/web.js",
     "test": "node --test js/permissions.test.js js/sync.test.js js/integration.test.js server/app.test.js server/delivery.test.js server/invite-delivery.test.js server/resend.test.js server/hardening.test.js",
     "credentials": "node scripts/check-credentials.mjs"
   },
