@@ -10,3 +10,13 @@ data/
 !.env.example
 
 mobile/src/webapp.generated.js
+{
+  "android": {
+    "keystore": {
+      "keystorePath": "android/keystores/release.keystore",
+      "keystorePassword": "paofohlooZ9e",
+      "keyAlias": "keyalias",
+      "keyPassword": "aew1Geuthoev"
+    }
+  }
+}
