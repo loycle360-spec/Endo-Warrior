@@ -135,7 +135,7 @@ The `mobile/` folder is an Expo app. It shows the same web app inside a native W
 
 Run Expo and EAS commands from `mobile/`. The checked-in `mobile/app.json` identifies the linked Expo project and Android package.
 
-1. **Expo Go:** Use Expo Go compatible with SDK 55. In `mobile/`, run `npm ci`, `npm run bundle:web`, and `npx expo start --tunnel`. Use this for development preview. Test the actual PIN and biometric prompts, including cancel and relock, on a device with the standalone APK.
+1. **Expo Go:** Use Expo Go compatible with SDK 54. In `mobile/`, run `npm ci`, `npm run bundle:web`, and `npx expo start --tunnel`. Use this for development preview. Test the actual PIN and biometric prompts, including cancel and relock, on a device with the standalone APK.
 2. **Signing:** Sign in to an Expo account with access to the linked project. In `mobile/`, run `npx --yes eas-cli@latest credentials:configure-build --platform android --profile preview`. Use the existing keystore for an already distributed app. The non-interactive build needs signing credentials configured in advance.
 3. **GitHub Actions:** Add the `EXPO_TOKEN` repository secret with access to the linked project, and set the `EW_API_URL` repository variable to your deployed HTTPS API URL. On the API, set `ALLOWED_ORIGINS=https://app.endo-warrior.test`. Choose **Actions → Android EAS preview APK → Run workflow** and download the APK from the EAS build page linked in the step output.
 

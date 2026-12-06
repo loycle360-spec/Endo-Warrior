@@ -4,6 +4,9 @@ dist/
 *.apk
 *.aab
 .env
+.env.*
 !.env.example
 credentials/
 credentials.json
+*.jks
+*.keystore

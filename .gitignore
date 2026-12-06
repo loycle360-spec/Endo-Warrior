@@ -7,16 +7,16 @@ data/
 *.db-shm
 
 .env
+.env.*
 !.env.example
 
+/mobile/.expo/
+/mobile/dist/
+*.apk
+*.aab
+credentials/
+credentials.json
+*.jks
+*.keystore
+
 mobile/src/webapp.generated.js
-{
-  "android": {
-    "keystore": {
-      "keystorePath": "android/keystores/release.keystore",
-      "keystorePassword": "paofohlooZ9e",
-      "keyAlias": "keyalias",
-      "keyPassword": "aew1Geuthoev"
-    }
-  }
-}

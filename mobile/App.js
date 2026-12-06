@@ -10,7 +10,7 @@ import * as SecureStore from 'expo-secure-store';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { checkPinAttempt, isValidPin, needsBiometricsFor, needsPinFor, readPinRetry } from './app-lock.mjs';
-import { WEB_APP_HTML, WEB_APP_ORIGIN } from './src/webapp.generated';
+import { WEB_APP_HTML, WEB_APP_ORIGIN } from './src/webapp.generated.js';
 
 const INK = '#2E2A27';
 const MUTED = '#70685E';
