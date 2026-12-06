@@ -1,21 +1,39 @@
 {
   "cli": {
-    "version": ">= 27.11.0",
+    "version": ">= 16.0.0",
     "appVersionSource": "remote"
   },
   "build": {
+    "base": {
+      "android": {
+        "image": "sdk-54"
+      }
+    },
     "development": {
+      "extends": "base",
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "extends": "base",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "extends": "base",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "android": {
+        "track": "internal"
+      }
+    }
   }
 }

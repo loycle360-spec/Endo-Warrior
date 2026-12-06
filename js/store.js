@@ -3,6 +3,23 @@
 // is stored, move this module to an encrypted store (see README, "Before launch").
 const KEY = 'endo-warrior:v1';
 
+function getStorage() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
+      const k = '__store_test__';
+      globalThis.localStorage.setItem(k, k);
+      globalThis.localStorage.removeItem(k);
+      return globalThis.localStorage;
+    }
+  } catch {}
+  const mem = new Map();
+  return {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+}
+
 export function emptyState() {
   return {
     schema: 1,
@@ -28,7 +45,8 @@ export function emptyState() {
 }
 
 export function load() {
-  const raw = localStorage.getItem(KEY);
+  const storage = getStorage();
+  const raw = storage.getItem(KEY);
   if (!raw) return emptyState();
   try {
     const saved = JSON.parse(raw);
@@ -42,7 +60,7 @@ export function load() {
     };
   } catch (err) {
     // Never overwrite unreadable data silently: keep a copy first.
-    localStorage.setItem(`${KEY}:corrupt-${Date.now()}`, raw);
+    storage.setItem(`${KEY}:corrupt-${Date.now()}`, raw);
     console.error('Saved data was unreadable; a backup copy was kept.', err);
     return emptyState();
   }
@@ -50,7 +68,8 @@ export function load() {
 
 export function save(state) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    const storage = getStorage();
+    storage.setItem(KEY, JSON.stringify(state));
   } catch (err) {
     console.error('Could not save. Storage may be full.', err);
   }
