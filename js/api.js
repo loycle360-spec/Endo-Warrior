@@ -1,23 +1,25 @@
-// Thin client for the Endo-Warrior API. Stores only the server address and session token on this device.
 const SESSION_KEY = 'endo-warrior:session';
 const SERVER_KEY = 'endo-warrior:server';
 const DEFAULT_SERVER = (typeof window !== 'undefined' && window.EW_DEFAULT_API) || 'http://localhost:4000';
 
 function getStorage() {
   try {
-    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
-      const k = '__api_test__';
-      globalThis.localStorage.setItem(k, k);
-      globalThis.localStorage.removeItem(k);
-      return globalThis.localStorage;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
     }
   } catch {}
-  const mem = new Map();
-  return {
-    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-    setItem: (k, v) => mem.set(k, String(v)),
-    removeItem: (k) => mem.delete(k),
-  };
+  if (typeof globalThis !== 'undefined' && globalThis.__mockLocalStorage) {
+    return globalThis.__mockLocalStorage;
+  }
+  if (!globalThis.__inMemoryStorage) {
+    const mem = new Map();
+    globalThis.__inMemoryStorage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k),
+    };
+  }
+  return globalThis.__inMemoryStorage;
 }
 
 export const apiBase = () => getStorage().getItem(SERVER_KEY) || DEFAULT_SERVER;

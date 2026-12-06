@@ -6,7 +6,7 @@
   "build": {
     "base": {
       "android": {
-        "image": "sdk-54"
+        "image": "sdk-55"
       }
     },
     "development": {

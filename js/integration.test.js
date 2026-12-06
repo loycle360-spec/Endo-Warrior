@@ -7,11 +7,12 @@ import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 
 const store = new Map();
-globalThis.localStorage = {
+globalThis.__mockLocalStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
 };
+globalThis.localStorage = globalThis.__mockLocalStorage;
 
 const { api, setApiBase, saveSession } = await import('./api.js');
 const { syncAll } = await import('./sync.js');
