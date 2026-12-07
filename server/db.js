@@ -90,6 +90,11 @@ CREATE TABLE IF NOT EXISTS invitation_deliveries (
 );
 CREATE INDEX IF NOT EXISTS idx_grants_lookup ON grants (supporter_id, owner_id, status);
 CREATE INDEX IF NOT EXISTS idx_events_owner ON access_events (owner_id, id);
+CREATE INDEX IF NOT EXISTS idx_deliveries_at ON invitation_deliveries (at);
+CREATE INDEX IF NOT EXISTS idx_deliveries_invitation ON invitation_deliveries (invitation_id, id);
+CREATE INDEX IF NOT EXISTS idx_invitations_owner_status_created ON invitations (owner_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_emergency_shares_lookup ON emergency_shares (owner_id, supporter_id, ended_at, ends_at);
+CREATE INDEX IF NOT EXISTS idx_emergency_shares_supporter ON emergency_shares (supporter_id, ended_at, ends_at);
 `;
 
 export function openDb(path = process.env.DB_PATH || './data/endo-warrior.db') {

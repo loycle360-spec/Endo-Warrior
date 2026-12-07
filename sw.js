@@ -1,53 +1,39 @@
-// Offline-first: the app shell is cached on install; data lives on the device.
-const CACHE = 'endo-warrior-v1';
+// Offline-first app shell. Keep only the known static shell in Cache Storage;
+// API responses and arbitrary GETs are never cached.
+const CACHE = 'endo-warrior-v2';
 const SHELL = [
-  './', './index.html', './css/styles.css', './js/app.js',
-  './js/store.js', './js/permissions.js', './manifest.webmanifest',
+  './', './index.html', './css/styles.css', './manifest.webmanifest',
+  './js/app.js', './js/api.js', './js/circle.js', './js/permissions.js',
+  './js/store.js', './js/sync.js', './js/util.js',
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
 
-function buildValidatedUrl(baseUrl) {
-  try {
-    if (baseUrl.includes('/../') || /\/%2e%2e\//i.test(baseUrl)) {
-      throw new Error('Invalid path');
-    }
-    const url = new URL(baseUrl);
-    const allowedDomains = [self.location.hostname];
-    if (!allowedDomains.includes(url.hostname)) {
-      throw new Error('Invalid host');
-    }
-    if (!['http:', 'https:'].includes(url.protocol)) {
-      throw new Error('Invalid protocol');
-    }
-    return url.href;
-  } catch {
-    throw new Error('Invalid URL');
-  }
-}
-
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then((hit) =>
-      hit ||
-      fetch(buildValidatedUrl(event.request.url))
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(event.request, copy));
-          return res;
-        })
-        .catch(() => caches.match('./index.html')),
-    ),
-  );
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.pathname.includes('/api/')) return;
+
+  event.respondWith((async () => {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+    try {
+      return await fetch(request);
+    } catch {
+      if (request.mode === 'navigate') return caches.match('./index.html');
+      return Response.error();
+    }
+  })());
 });
