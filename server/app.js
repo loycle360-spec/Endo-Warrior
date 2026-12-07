@@ -11,6 +11,7 @@ const EMERGENCY_MAX_MINUTES = 120;
 const RELATIONSHIPS = ['partner', 'family', 'friend', 'carer', 'other'];
 const CHECK_INS = ['okay', 'hard_day', 'flare', 'need_company'];
 const CARD_FIELDS = ['name', 'allergies', 'medications', 'clinician', 'hospital', 'contacts', 'redFlags'];
+const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
 const DEFAULT_DAILY_DELIVERY_CAP = 10;
 const DUMMY_HASH = hashPassword(randomUUID()); // used to equalise login timing for unknown emails
 
@@ -124,7 +125,7 @@ export function createApp(db, options = {}) {
     res.status(201).json({ user: { id, email, displayName }, token: issueSession(id) });
   });
 
-  app.post('/api/auth/login', authLimit, (req, res) => {
+  app.post('/api/auth/login', authLimit, loginLimit, (req, res) => {
     const email = text(req.body?.email, 254).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const user = one('SELECT * FROM users WHERE email = ?', email);
