@@ -19,11 +19,16 @@ export function verifyPassword(password, stored) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-// Fixed-window limiter keyed by IP + route. Fine for one instance; use a shared store when scaling.
+// Fixed-window limiter keyed by IP + route with automatic garbage collection of expired windows.
 export function rateLimit({ windowMs, max }) {
   const hits = new Map();
   return (req, res, next) => {
     const nowMs = Date.now();
+    if (hits.size > 2000) {
+      for (const [k, v] of hits) {
+        if (v.reset <= nowMs) hits.delete(k);
+      }
+    }
     const key = `${req.ip}:${req.path}`;
     let entry = hits.get(key);
     if (!entry || entry.reset <= nowMs) {
