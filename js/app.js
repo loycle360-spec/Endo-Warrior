@@ -353,17 +353,48 @@ function viewSettings() {
   <p class="small muted">Endo-Warrior is a personal record, not medical advice or a diagnosis. Talk to your clinician about symptoms and treatment.</p>`;
 }
 
-const VIEWS = new Map([
-  ['home', viewHome], ['flare', viewFlare], ['log', viewLog], ['meds', viewMeds], ['care', viewCare],
-  ['prep', viewPrep], ['circle', viewCircle], ['settings', viewSettings], ['emergency', () => viewEmergency(S)],
-]);
-
 async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0] || 'home';
-  const viewFn = VIEWS.get(name) ?? VIEWS.get('home');
-  const key = VIEWS.has(name) ? name : 'home';
+  let key = 'home';
+  let html;
+  switch (name) {
+    case 'flare':
+      key = 'flare';
+      html = await viewFlare();
+      break;
+    case 'log':
+      key = 'log';
+      html = await viewLog();
+      break;
+    case 'meds':
+      key = 'meds';
+      html = await viewMeds();
+      break;
+    case 'care':
+      key = 'care';
+      html = await viewCare();
+      break;
+    case 'prep':
+      key = 'prep';
+      html = await viewPrep();
+      break;
+    case 'circle':
+      key = 'circle';
+      html = await viewCircle();
+      break;
+    case 'settings':
+      key = 'settings';
+      html = await viewSettings();
+      break;
+    case 'emergency':
+      key = 'emergency';
+      html = await viewEmergency(S);
+      break;
+    default:
+      html = await viewHome();
+  }
   document.body.dataset.view = key;
-  $('#main').innerHTML = await viewFn();
+  $('#main').innerHTML = html;
   document.querySelectorAll('[data-nav]').forEach((a) => {
     a.setAttribute('aria-current', a.dataset.nav === key ? 'page' : 'false');
   });
