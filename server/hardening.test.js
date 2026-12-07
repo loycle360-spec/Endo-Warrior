@@ -49,3 +49,23 @@ test('JSON payloads above the configured limit are rejected with 413', async () 
   assert.equal(res.status, 413);
   assert.deepEqual(await res.json(), { error: 'payload_too_large' });
 });
+
+test('login attempts are rate limited with a consistent error response', async () => {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const res = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'unknown@example.test', password: 'incorrect password' }),
+    });
+    assert.equal(res.status, 401);
+  }
+
+  const limited = await fetch(`${base}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'unknown@example.test', password: 'incorrect password' }),
+  });
+  assert.equal(limited.status, 429);
+  assert.deepEqual(await limited.json(), { error: 'rate_limited' });
+  assert.ok(limited.headers.has('retry-after'));
+});

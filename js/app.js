@@ -353,18 +353,15 @@ function viewSettings() {
   <p class="small muted">Endo-Warrior is a personal record, not medical advice or a diagnosis. Talk to your clinician about symptoms and treatment.</p>`;
 }
 
-const VIEWS = {
-  home: viewHome, flare: viewFlare, log: viewLog, meds: viewMeds, care: viewCare,
-  prep: viewPrep, circle: viewCircle, settings: viewSettings, emergency: () => viewEmergency(S),
-};
+const VIEWS = new Map([
+  ['home', viewHome], ['flare', viewFlare], ['log', viewLog], ['meds', viewMeds], ['care', viewCare],
+  ['prep', viewPrep], ['circle', viewCircle], ['settings', viewSettings], ['emergency', () => viewEmergency(S)],
+]);
 
 async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0] || 'home';
-  const hasOwnView = Object.prototype.hasOwnProperty.call(VIEWS, name);
-  const candidate = hasOwnView ? VIEWS[name] : null;
-  const isValidView = typeof candidate === 'function';
-  const key = isValidView ? name : 'home';
-  const viewFn = isValidView ? candidate : VIEWS.home;
+  const viewFn = VIEWS.get(name) ?? VIEWS.get('home');
+  const key = VIEWS.has(name) ? name : 'home';
   document.body.dataset.view = key;
   $('#main').innerHTML = await viewFn();
   document.querySelectorAll('[data-nav]').forEach((a) => {

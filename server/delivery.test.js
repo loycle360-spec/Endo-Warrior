@@ -31,7 +31,11 @@ test('email carries the code, the expiry, and no health words', () => {
   const m = inviteEmail({ ownerName: 'Lo', code: 'abc123XYZ', acceptBy, appName: 'Endo-Warrior', appUrl: 'https://app.example' });
   assert.equal(m.subject, 'Lo invited you to Endo-Warrior');
   assert.ok(m.text.includes('Your code: abc123XYZ'));
-  assert.ok(m.text.includes('https://app.example'));
+  const appLink = m.text.match(/at (https:\/\/[^,\s]+), go to Support Circle/)?.[1];
+  assert.ok(appLink);
+  const parsedLink = new URL(appLink);
+  assert.equal(parsedLink.protocol, 'https:');
+  assert.equal(parsedLink.host, 'app.example');
   for (const word of ['pain', 'flare', 'endometriosis', 'fibroid', 'adenomyosis', 'medication']) {
     assert.equal(m.text.toLowerCase().includes(word), false, word);
   }

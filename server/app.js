@@ -1,4 +1,5 @@
 import express from 'express';
+import { rateLimit as expressRateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword, newToken, sha256, rateLimit } from './auth.js';
@@ -11,7 +12,13 @@ const EMERGENCY_MAX_MINUTES = 120;
 const RELATIONSHIPS = ['partner', 'family', 'friend', 'carer', 'other'];
 const CHECK_INS = ['okay', 'hard_day', 'flare', 'need_company'];
 const CARD_FIELDS = ['name', 'allergies', 'medications', 'clinician', 'hospital', 'contacts', 'redFlags'];
-const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
+const loginLimit = expressRateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => res.status(429).json({ error: 'rate_limited' }),
+});
 const DEFAULT_DAILY_DELIVERY_CAP = 10;
 const DUMMY_HASH = hashPassword(randomUUID()); // used to equalise login timing for unknown emails
 

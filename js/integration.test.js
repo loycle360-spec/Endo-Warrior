@@ -19,7 +19,8 @@ const { syncAll } = await import('./sync.js');
 const { emptyState } = await import('./store.js');
 
 test('web client talks to the live API end to end', async () => {
-  const server = createApp(openDb(':memory:'), { authMax: 1000, inviteMax: 1000 }).listen(0);
+  const db = openDb(':memory:');
+  const server = createApp(db, { authMax: 1000, inviteMax: 1000 }).listen(0);
   await once(server, 'listening');
   setApiBase(`http://127.0.0.1:${server.address().port}`);
   const asOwner = (r) => saveSession({ token: r.data.token, user: r.data.user });
@@ -33,6 +34,11 @@ test('web client talks to the live API end to end', async () => {
     S.profile.name = 'Lo';
     S.checkIn = { status: 'flare', need: 'Company' };
     await syncAll(S);
+    const syncDeadline = Date.now() + 5000;
+    while (Date.now() < syncDeadline && db.prepare('SELECT status FROM owner_status WHERE owner_id = ?').get(ownerId)?.status !== 'flare') {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(db.prepare('SELECT status FROM owner_status WHERE owner_id = ?').get(ownerId)?.status, 'flare');
 
     const expiresAt = new Date(Date.now() + 30 * 864e5).toISOString();
     const inv = await api.invite({ relationship: 'partner', contact: '', categories: ['check_in_status'], expiresAt });
