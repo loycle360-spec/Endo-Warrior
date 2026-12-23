@@ -105,11 +105,17 @@ async function flush() {
   }
 }
 
+export function flushSync() {
+  clearTimeout(timer);
+  timer = null;
+  return flush();
+}
+
 // Coalesce bursts of local saves, serialize requests, and skip payloads already
 // accepted by this session. A failed/offline request remains eligible next save.
 export function syncAll(S) {
   const currentSession = session();
-  if (!currentSession?.token) return;
+  if (!currentSession?.token) return Promise.resolve();
   if (activeToken !== currentSession.token) {
     activeToken = currentSession.token;
     sentStatus = null;
@@ -125,4 +131,5 @@ export function syncAll(S) {
     cardJson: JSON.stringify(card),
   };
   scheduleFlush();
+  return flushSync();
 }
